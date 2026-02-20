@@ -17,8 +17,14 @@ ansible/vault/*.txt
 .env
 !.env.example
 
+# Generated artifacts (may contain sensitive runtime data)
+generated/**
+!generated/
+!generated/README.md
+
 # Ansible runtime artifacts
 .ansible/
+.venv-ansible/
 
 # Python cache
 __pycache__/
