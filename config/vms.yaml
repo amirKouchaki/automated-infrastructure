@@ -2,54 +2,57 @@ vms:
   infra:
     - name: bind9
       is_core: true
-      vmid_offset: null
-      ip_last_octet: null
-      cpu: null
-      memory: null
-      main_disk_size: null
-      disk_profile: local_lvm
+      vmid_offset: 0
+      host_offset: 2
+      cpu: 2
+      memory: 2048
+      main_disk_size: 32
+      disk_profile: vm_drives
       ansible_groups: [bind9, dns, core]
-      description: Bind9 private DNS server
+      description: Internal DNS server
     - name: registry
       is_core: true
-      vmid_offset: null
-      ip_last_octet: null
-      cpu: null
-      memory: null
-      main_disk_size: null
+      vmid_offset: 1
+      host_offset: 3
+      cpu: 2
+      memory: 8196
+      main_disk_size: 40
       disk_profile: vm_drives
-      ansible_groups: [registry, nexus, core]
-      description: Registry and Nexus host
+      ansible_groups: [registry, nexus, artifact_repo, core]
+      description: Artifact repository host
+
   dmz:
     - name: dmz-rp-1
       is_core: true
-      vmid_offset: null
-      ip_last_octet: null
-      cpu: null
-      memory: null
-      main_disk_size: null
-      disk_profile: local_lvm
-      ansible_groups: [reverse_proxy, dmz_proxy, core]
-      description: DMZ reverse proxy
+      vmid_offset: 0
+      host_offset: 2
+      cpu: 1
+      memory: 2048
+      main_disk_size: 32
+      disk_profile: vm_drives
+      ansible_groups: [dmz_reverse_proxy, reverse_proxy, core]
+      description: Reverse proxy for DMZ domains
+
   internal-ingress:
     - name: internal-proxy-1
       is_core: true
-      vmid_offset: null
-      ip_last_octet: null
-      cpu: null
-      memory: null
-      main_disk_size: null
-      disk_profile: local_lvm
-      ansible_groups: [reverse_proxy, internal_proxy, core]
-      description: Internal ingress proxy
+      vmid_offset: 0
+      host_offset: 2
+      cpu: 1
+      memory: 2048
+      main_disk_size: 32
+      disk_profile: vm_drives
+      ansible_groups: [internal_ingress, reverse_proxy, core]
+      description: Reverse proxy for internal domains
+
   media:
     - name: homelab-essentials
       is_core: true
-      vmid_offset: null
-      ip_last_octet: null
-      cpu: null
-      memory: null
-      main_disk_size: null
-      disk_profile: hdd_tank
-      ansible_groups: [media, core]
-      description: Media stack host
+      vmid_offset: 0
+      host_offset: 2
+      cpu: 4
+      memory: 4096
+      main_disk_size: 400
+      disk_profile: vm_drives
+      ansible_groups: [media, jelly_fin, core]
+      description: Jellyfin for movies

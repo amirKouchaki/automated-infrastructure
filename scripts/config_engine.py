@@ -434,7 +434,6 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                 "cpu",
                 "memory",
                 "main_disk_size",
-                "disk_profile",
                 "ansible_groups",
                 "description",
             ]:
@@ -497,11 +496,12 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                         else:
                             ip_value = ip_raw
             else:
-                octet_int = _ensure_int(vm.get("ip_last_octet"), f"{vm_path}.ip_last_octet", issues)
+                host_offset_raw = vm.get("ip_last_octet", vm.get("host_offset"))
+                octet_int = _ensure_int(host_offset_raw, f"{vm_path}.host_offset", issues)
                 if octet_int is None:
-                    issues.missing_fields.append(f"{vm_path}.ip or {vm_path}.ip_last_octet")
+                    issues.missing_fields.append(f"{vm_path}.ip or {vm_path}.host_offset")
                 elif octet_int < 2 or octet_int > 254:
-                    issues.errors.append(f"{vm_path}.ip_last_octet must be in range 2..254")
+                    issues.errors.append(f"{vm_path}.host_offset must be in range 2..254")
                 else:
                     ip_value = f"192.168.{vlan_tag}.{octet_int}"
 
@@ -514,7 +514,7 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                 elif vm_name is not None:
                     seen_ips[ip_value] = vm_name
 
-            disk_profile = vm.get("disk_profile")
+            disk_profile = vm.get("disk_profile", "vm_drives")
             if isinstance(disk_profile, str):
                 if disk_profile not in disks:
                     issues.errors.append(
@@ -522,6 +522,7 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                     )
             else:
                 issues.errors.append(f"{vm_path}.disk_profile must be a string")
+                disk_profile = "vm_drives"
 
             ansible_groups = vm.get("ansible_groups")
             if not isinstance(ansible_groups, list):
@@ -555,7 +556,7 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                         "cpu": vm.get("cpu"),
                         "memory": vm.get("memory"),
                         "main_disk_size": vm.get("main_disk_size"),
-                        "disk_profile": vm.get("disk_profile"),
+                        "disk_profile": disk_profile,
                         "ansible_groups": [_slug_group_name(group) for group in ansible_groups],
                     }
                 )

@@ -26,3 +26,5 @@
 - VM definitions include `is_core` boolean in `config/vms.yaml`.
 - `is_core: true` routes VM to Terraform phase `03-core-vms`.
 - `is_core: false` routes VM to Terraform phase `04-segmented-vms`.
+- `host_offset` in VM config maps to `192.168.<vlan_tag>.<host_offset>`.
+- If `disk_profile` is omitted, default profile is `vm_drives`.
