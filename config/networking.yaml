@@ -1,0 +1,14 @@
+networking:
+  bridges:
+    wan: vmbr0
+    lan: vmbr1
+  vlan_tags:
+    k8s: 10
+    dmz: 20
+    infra: 30
+    media: 40
+    storage: 50
+    standalone-apps: 60
+    internal-ingress: 70
+  subnet_rule: 192.168.<tag>.0/24
+  gateway_rule: 192.168.<tag>.1

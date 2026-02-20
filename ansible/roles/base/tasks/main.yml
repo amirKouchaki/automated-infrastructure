@@ -1,0 +1,5 @@
+---
+- name: Base role scaffold marker
+  ansible.builtin.debug:
+    msg: "Base role scaffold is active. Hardening internals intentionally deferred pending policy confirmation."
+  when: base_role_enabled | bool

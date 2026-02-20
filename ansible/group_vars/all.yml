@@ -1,0 +1,4 @@
+# Runtime values are generated in generated/ansible/group_vars_all.yml.
+domain_base: mumla.ir
+docker_base_dir: /opt
+data_dir_suffix: _data

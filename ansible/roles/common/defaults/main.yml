@@ -1,0 +1,32 @@
+common_prerequisite_packages:
+  - software-properties-common
+  - build-essential
+
+common_packages:
+  - python3
+  - htop
+  - net-tools
+  - vim
+  - nano
+  - lsof
+  - bash-completion
+  - tmux
+  - curl
+  - wget
+  - git
+  - rsync
+  - zip
+  - unzip
+  - btop
+  - resolvconf
+  - python3-docker
+  - tree
+
+common_passwordless_sudoers:
+  - ubuntu
+
+common_authorized_users_ssh_keys:
+  - user: ubuntu
+    ssh_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILTsAlZDiGmBv0SMBIySNl2IsMJ1M1xb3vvjdVKfUJiV amirkouchaki1@gmail.com
+
+common_apt_mirror_uri: http://mirror.arvancloud.ir/ubuntu

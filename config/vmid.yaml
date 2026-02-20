@@ -1,0 +1,4 @@
+vmid:
+  starting_vm_id: 3000
+  block_size: 100
+  vlan_multiplier: 10

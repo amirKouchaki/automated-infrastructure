@@ -1,0 +1,17 @@
+# 04 - Security Model
+
+## Secrets
+
+- Terraform credentials are supplied via environment variables (`.env` or shell env).
+- `ansible/vault/*.txt` is reserved for Ansible role/application secrets only.
+- Secrets are never committed as plain text.
+
+## Access
+
+- Admin VPN (WireGuard) is expected to provide full reachability.
+- Router firewall starts with minimal bootstrap-safe policy.
+- Inter-VLAN allow matrix remains explicit and user-approved (not inferred).
+
+## Least-Assumption Principle
+
+Business-specific policy details (firewall matrix, DNS records, Traefik internals, Nexus model) require explicit user confirmation before implementation.

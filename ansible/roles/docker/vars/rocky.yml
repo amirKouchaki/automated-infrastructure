@@ -1,0 +1,18 @@
+---
+docker_conflicting_packages:
+  - docker
+  - docker-client
+  - docker-client-latest
+  - docker-common
+  - docker-latest
+  - docker-latest-logrotate
+  - docker-logrotate
+  - docker-engine
+
+docker_required_packages:
+  - dnf-plugins-core
+
+docker_sdk_package_requirements:
+  - python3
+  - python3-pip
+  - python3-venv

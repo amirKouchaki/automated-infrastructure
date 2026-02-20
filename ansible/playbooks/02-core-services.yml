@@ -1,0 +1,12 @@
+---
+- name: Configure Bind9 core service
+  hosts: bind9
+  become: true
+  roles:
+    - role: bind9
+
+- name: Configure Nexus core service
+  hosts: registry
+  become: true
+  roles:
+    - role: nexus

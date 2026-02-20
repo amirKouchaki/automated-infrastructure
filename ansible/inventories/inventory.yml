@@ -1,0 +1,4 @@
+# Baseline local inventory scaffold.
+# Runtime orchestration uses generated/ansible/inventory.yml from render-config.py.
+all:
+  children: {}

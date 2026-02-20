@@ -1,0 +1,6 @@
+bind9_enabled: false
+bind9_service_name: bind9
+bind9_compose_dir: "{{ docker_base_dir }}/{{ bind9_service_name }}"
+bind9_data_dir: "{{ bind9_compose_dir }}/{{ data_dir_suffix }}"
+bind9_compose_file: "{{ bind9_compose_dir }}/docker-compose.yml"
+# bind9_image must be provided when bind9_enabled=true

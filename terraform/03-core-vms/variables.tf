@@ -1,0 +1,101 @@
+variable "proxmox_api_url" {
+  type = string
+}
+
+variable "proxmox_user" {
+  type = string
+}
+
+variable "proxmox_insecure" {
+  type = bool
+}
+
+variable "proxmox_credential_source" {
+  type = string
+  validation {
+    condition     = var.proxmox_credential_source == "environment"
+    error_message = "proxmox_credential_source must be environment."
+  }
+}
+
+variable "proxmox_api_token_id" {
+  type      = string
+  default   = null
+  nullable  = true
+  sensitive = true
+}
+
+variable "proxmox_api_token_secret" {
+  type      = string
+  default   = null
+  nullable  = true
+  sensitive = true
+}
+
+variable "target_node" {
+  type = string
+}
+
+variable "linux_template" {
+  type = string
+}
+
+variable "network_bridge" {
+  type = string
+}
+
+variable "sudo_user" {
+  type = string
+}
+
+variable "sudo_user_password" {
+  type      = string
+  sensitive = true
+}
+
+variable "ssh_keys" {
+  type = list(string)
+}
+
+variable "efi_storage" {
+  type = string
+}
+
+variable "cloudinit_storage" {
+  type = string
+}
+
+variable "disk_profiles" {
+  type = map(object({
+    storage_pool = string
+    is_ssd       = bool
+  }))
+}
+
+variable "default_dns_servers" {
+  type = list(string)
+}
+
+variable "domain" {
+  type = string
+}
+
+variable "vms" {
+  type = list(object({
+    name           = string
+    is_core        = bool
+    description    = string
+    vlan_name      = string
+    vlan_group     = string
+    vlan_tag       = number
+    vmid_offset    = number
+    vmid           = number
+    ip             = string
+    gateway        = string
+    cpu            = number
+    memory         = number
+    main_disk_size = number
+    disk_profile   = string
+    ansible_groups = list(string)
+  }))
+}

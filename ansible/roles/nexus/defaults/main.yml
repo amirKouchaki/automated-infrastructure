@@ -1,0 +1,6 @@
+nexus_enabled: false
+nexus_service_name: nexus
+nexus_compose_dir: "{{ docker_base_dir }}/{{ nexus_service_name }}"
+nexus_data_dir: "{{ nexus_compose_dir }}/{{ data_dir_suffix }}"
+nexus_compose_file: "{{ nexus_compose_dir }}/docker-compose.yml"
+# nexus_image must be provided when nexus_enabled=true

@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""Render generated artifacts from config/*.yaml + .env."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any, Dict
+
+from config_engine import ConfigValidationError, load_config_bundle, validate_and_normalize
+from simple_yaml import safe_dump
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Render generated config artifacts")
+    parser.add_argument(
+        "--config-dir",
+        default="config",
+        help="Path to config directory (default: config)",
+    )
+    parser.add_argument(
+        "--env-file",
+        default=".env",
+        help="Path to env file relative to repo root (default: .env)",
+    )
+    return parser.parse_args()
+
+
+def write_json(path: Path, data: Dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
+
+
+def write_yaml(path: Path, data: Dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(safe_dump(data, sort_keys=False))
+
+
+def build_proxmox_auth_vars(proxmox: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "proxmox_credential_source": proxmox["credential_source"],
+    }
+
+
+def build_inventory(normalized: Dict[str, Any]) -> Dict[str, Any]:
+    hosts = normalized["vms"]
+    inventory: Dict[str, Any] = {
+        "all": {
+            "children": {},
+        }
+    }
+
+    children = inventory["all"]["children"]
+
+    for vm in hosts:
+        vm_name = vm["name"]
+        host_vars = {
+            "ansible_host": vm["ip"],
+            "vlan_name": vm["vlan_name"],
+            "vlan_tag": vm["vlan_tag"],
+            "vmid": vm["vmid"],
+            "is_core": vm["is_core"],
+        }
+
+        vlan_group = vm["vlan_group"]
+        children.setdefault(vlan_group, {"hosts": {}})
+        children[vlan_group]["hosts"][vm_name] = host_vars
+
+        for group_name in vm["ansible_groups"]:
+            children.setdefault(group_name, {"hosts": {}})
+            children[group_name]["hosts"][vm_name] = host_vars
+
+    linux_hosts = {vm["name"]: {"ansible_host": vm["ip"]} for vm in hosts}
+    children["linux_servers"] = {"hosts": linux_hosts}
+
+    reverse_proxy_hosts = {
+        vm["name"]: {"ansible_host": vm["ip"]}
+        for vm in hosts
+        if vm["name"] in {"dmz-rp-1", "internal-proxy-1"}
+        or "reverse_proxy" in vm["ansible_groups"]
+    }
+    children["reverse_proxy"] = {"hosts": reverse_proxy_hosts}
+
+    for group_name in sorted(children.keys()):
+        host_map = children[group_name].get("hosts", {})
+        children[group_name]["hosts"] = dict(sorted(host_map.items(), key=lambda item: item[0]))
+
+    inventory["all"]["children"] = dict(sorted(children.items(), key=lambda item: item[0]))
+    return inventory
+
+
+def build_group_vars(normalized: Dict[str, Any]) -> Dict[str, Any]:
+    defaults = normalized["defaults"]
+    output = {
+        "domain_base": normalized["domain"],
+        "docker_base_dir": defaults["docker_base_dir"],
+        "data_dir_suffix": defaults["data_dir_suffix"],
+    }
+    if normalized.get("bind9_ip"):
+        output["dns_server_ip"] = normalized["bind9_ip"]
+    return output
+
+
+def main() -> int:
+    args = parse_args()
+    repo_root = Path(__file__).resolve().parents[1]
+
+    try:
+        raw, env_values = load_config_bundle(
+            repo_root,
+            config_dir=args.config_dir,
+            env_file=args.env_file,
+        )
+        normalized = validate_and_normalize(raw, env_values)
+    except (FileNotFoundError, ValueError) as err:
+        print(f"ERROR: {err}", file=sys.stderr)
+        return 1
+    except ConfigValidationError as err:
+        print(err.format_message(), file=sys.stderr)
+        return 1
+
+    proxmox = normalized["proxmox"]
+    defaults = normalized["defaults"]
+    networking = normalized["networking"]
+    routeros = normalized["routeros"]
+
+    common_proxmox = {
+        "proxmox_api_url": proxmox["host_url"],
+        "proxmox_user": proxmox["user"],
+        "proxmox_insecure": proxmox["insecure"],
+        **build_proxmox_auth_vars(proxmox),
+    }
+
+    tf01 = {
+        **common_proxmox,
+        "target_node": defaults["target_node"],
+        "chr_template": defaults["chr_template"],
+        "router_name": routeros["vm_name"],
+        "router_description": routeros["description"],
+        "router_cpu": routeros["cpu"],
+        "router_memory": routeros["memory"],
+        "router_disk_storage": routeros["disk_storage"],
+        "router_disk_size": routeros["disk_size"],
+        "router_vmid": normalized["vmid"]["router_vmid"],
+        "wan_bridge": networking["bridges"]["wan"],
+        "lan_bridge": networking["bridges"]["lan"],
+        "wan_gateway": routeros["wan_gateway"],
+        "router_initial_host_ip": routeros["initial_host_ip"],
+        "router_static_host_ip": routeros["static_host_ip"],
+    }
+
+    vlan_defs = {
+        vlan["group"]: {
+            "name": vlan["name"],
+            "tag": vlan["tag"],
+            "subnet": vlan["subnet"],
+            "gateway": vlan["gateway"],
+            "gateway_cidr": vlan["gateway_cidr"],
+            "interface_name": vlan["interface_name"],
+        }
+        for vlan in networking["vlans"]
+    }
+
+    tf02 = {
+        "routeros_host": routeros["static_host_ip"],
+        "routeros_initial_host": routeros["initial_host_ip"],
+        "routeros_username": routeros["username"],
+        "routeros_insecure": routeros["insecure"],
+        "wan_interface_name": routeros["wan_interface_name"],
+        "lan_interface_name": routeros["lan_interface_name"],
+        "lan_bridge_name": routeros["lan_bridge_name"],
+        "wan_static_cidr": routeros["wan_static_cidr"],
+        "wan_gateway": routeros["wan_gateway"],
+        "vlan_definitions": vlan_defs,
+        "inter_vlan_allow_matrix": [],
+    }
+
+    vm_base = {
+        **common_proxmox,
+        "target_node": defaults["target_node"],
+        "linux_template": defaults["linux_template"],
+        "network_bridge": networking["bridges"]["lan"],
+        "sudo_user": defaults["sudo_user"],
+        "ssh_keys": defaults["ssh_keys"],
+        "efi_storage": defaults["efi_storage"],
+        "cloudinit_storage": defaults["cloudinit_storage"],
+        "disk_profiles": defaults["disks"],
+        "default_dns_servers": defaults["bootstrap_dns_servers"],
+        "domain": normalized["domain"],
+    }
+
+    tf03 = {
+        **vm_base,
+        "vms": normalized["core_vms"],
+    }
+
+    tf04 = {
+        **vm_base,
+        "vms": normalized["segmented_vms"],
+    }
+
+    tf05 = {
+        "nexus_enabled": False,
+        "domain": normalized["domain"],
+        "registry_fqdn": f"registry.{normalized['domain']}",
+    }
+
+    write_json(repo_root / "generated/terraform/01-router.auto.tfvars.json", tf01)
+    write_json(repo_root / "generated/terraform/02-router-config.auto.tfvars.json", tf02)
+    write_json(repo_root / "generated/terraform/03-core-vms.auto.tfvars.json", tf03)
+    write_json(repo_root / "generated/terraform/04-segmented-vms.auto.tfvars.json", tf04)
+    write_json(repo_root / "generated/terraform/05-nexus-config.auto.tfvars.json", tf05)
+
+    inventory = build_inventory(normalized)
+    write_yaml(repo_root / "generated/ansible/inventory.yml", inventory)
+    write_yaml(repo_root / "generated/ansible/group_vars_all.yml", build_group_vars(normalized))
+
+    metadata = {
+        "router_vmid": normalized["vmid"]["router_vmid"],
+        "core_vm_names": [vm["name"] for vm in normalized["core_vms"]],
+        "vms": [
+            {
+                "vm_name": vm["name"],
+                "vmid": vm["vmid"],
+                "ip": vm["ip"],
+                "vlan_tag": vm["vlan_tag"],
+                "vlan_name": vm["vlan_name"],
+                "is_core": vm["is_core"],
+                "ansible_groups": vm["ansible_groups"],
+            }
+            for vm in normalized["vms"]
+        ],
+    }
+    write_json(repo_root / "generated/metadata.json", metadata)
+
+    print("Rendered generated artifacts successfully.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

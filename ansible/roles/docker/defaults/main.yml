@@ -1,0 +1,38 @@
+---
+# find a way to use this in vars
+docker_version: 29.2.0
+
+docker_sdk_path: /opt/ansible-venv
+
+# docker_install_type: "offline", "online", or "auto"
+# - "offline": Install from offline_files/{os_version}/{docker_version} on control node
+# - "online": Install from Docker repository
+# - "auto": Automatically detect - use offline if files exist, otherwise online
+# If not set or set to "auto", will auto-detect based on offline files availability
+docker_install_type: offline
+
+# rocky versions sample:
+# docker-ce-cli-1:{{ docker_version }}-1.el{{ ansible_distribution_major_version }}
+# docker-ce-3:{{ docker_version }}-1.el{{ ansible_distribution_major_version }}
+# ubuntu version sample:
+# docker-ce=5:{{ docker_version }}-1~ubuntu.22.04~jammy
+# docker-ce-cli=5:{{ docker_version }}-1~ubuntu.22.04~jammy
+docker_packages:
+  - docker-ce
+  - docker-ce-cli
+  - containerd.io
+  - docker-buildx-plugin
+  - docker-compose-plugin
+
+docker_required_python_packages:
+  - python3
+  - python3-docker
+
+docker_daemon_options:
+  {
+    "registry-mirrors": ["https://docker.arvancloud.ir"],
+    "insecure-registries": ["https://docker.arvancloud.ir"],
+  }
+# docker_daemon_options: {"proxy":{"http_url": "http://127.0.0.1:10808", "https_url": "http://127.0.0.1:10808", "no_proxy_url": "127.0.0.0/8"}}
+
+# docker_daemon_options: {"live_restore": true, "experimental": false}

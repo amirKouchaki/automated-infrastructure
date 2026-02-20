@@ -1,0 +1,40 @@
+---
+- name: Validate bind9 inputs when enabled
+  ansible.builtin.assert:
+    that:
+      - bind9_image is defined
+      - bind9_image | length > 0
+    fail_msg: "Set bind9_image before enabling bind9 role."
+  when: bind9_enabled | bool
+
+- name: Ensure bind9 compose directory exists
+  ansible.builtin.file:
+    path: "{{ bind9_compose_dir }}"
+    state: directory
+    mode: "0755"
+  when: bind9_enabled | bool
+
+- name: Ensure bind9 data directory exists
+  ansible.builtin.file:
+    path: "{{ bind9_data_dir }}"
+    state: directory
+    mode: "0755"
+  when: bind9_enabled | bool
+
+- name: Render bind9 docker compose file
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ bind9_compose_file }}"
+    mode: "0644"
+  when: bind9_enabled | bool
+
+- name: Apply bind9 compose project
+  community.docker.docker_compose_v2:
+    project_src: "{{ bind9_compose_dir }}"
+    state: present
+  when: bind9_enabled | bool
+
+- name: Bind9 role scaffold note
+  ansible.builtin.debug:
+    msg: "Bind9 zone contents and initial private records are required before enabling this role."
+  when: not (bind9_enabled | bool)

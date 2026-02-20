@@ -1,0 +1,39 @@
+# Terraform Phase 03 - Core VMs
+
+## Responsibilities
+
+- Provision core Linux VMs via `proxmox_cloudinit_linux_vm` module.
+- Configure static IP, gateway, and VLAN tagging on `vmbr1`.
+- Core VM membership is determined by `is_core: true` in `config/vms.yaml`.
+
+## Does NOT Manage
+
+- Application installation inside VMs.
+- Firewall policy beyond router baseline.
+
+## Inputs
+
+- Rendered VM list for core set
+- Proxmox provider auth values
+- Linux template, SSH keys, disk profiles
+- `efi_storage` and `cloudinit_storage`
+- `sudo_user_password` from environment (`TF_VAR_sudo_user_password`)
+
+## Outputs
+
+- Core VM IP map
+- Core VM VMID map
+
+## Idempotency Notes
+
+- VM definitions are deterministic from generated config.
+- Re-apply converges if VM templates and immutable IDs are unchanged.
+
+## Related Components
+
+- `terraform/04-segmented-vms`
+- `ansible/playbooks/02-core-services.yml`
+
+## Secrets Required
+
+- Proxmox token data from environment variables (`PROXMOX_API_TOKEN_ID`, `PROXMOX_API_TOKEN_SECRET`).

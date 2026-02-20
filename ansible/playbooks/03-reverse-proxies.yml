@@ -1,0 +1,6 @@
+---
+- name: Configure reverse proxy hosts
+  hosts: reverse_proxy
+  become: true
+  roles:
+    - role: reverse_proxy

@@ -1,0 +1,118 @@
+---
+# Offline installation tasks for Docker
+
+- name: Check if Docker is already installed
+  ansible.builtin.command:
+    cmd: which docker
+  register: docker_check
+  changed_when: false
+  failed_when: false
+  tags:
+    - install
+    - offline
+
+- name: Set fact for Docker installation status
+  ansible.builtin.set_fact:
+    docker_already_installed: "{{ docker_check.rc == 0 }}"
+  tags:
+    - install
+    - offline
+
+- name: Install Docker offline packages
+  when: not docker_already_installed
+  tags:
+    - install
+    - offline
+  block:
+    - name: Set offline files source path
+      ansible.builtin.set_fact:
+        docker_offline_files_path: "{{ role_path }}/offline_files/{{ docker_offline_os_version }}/{{ docker_version }}"
+      tags:
+        - install
+        - offline
+
+    - name: Get list of offline package files
+      ansible.builtin.find:
+        paths: "{{ docker_offline_files_path }}"
+        patterns: "*.deb,*.rpm"
+      delegate_to: localhost
+      run_once: true
+      become: false
+      register: docker_offline_packages
+      tags:
+        - install
+        - offline
+
+    - name: Set relative paths for offline packages
+      ansible.builtin.set_fact:
+        docker_offline_package_files: >-
+          {{
+            docker_offline_packages.files | map(attribute='path') | map('regex_replace', '^' + role_path + '/', '') | list
+          }}
+      tags:
+        - install
+        - offline
+
+    - name: Sort offline package files alphabetically
+      ansible.builtin.set_fact:
+        docker_offline_package_files_sorted: "{{ docker_offline_package_files | sort }}"
+      tags:
+        - install
+        - offline
+
+    - name: Create temporary directory for offline packages on target
+      ansible.builtin.file:
+        path: /tmp/docker-offline-packages
+        state: directory
+        mode: "0755"
+      tags:
+        - install
+        - offline
+
+    - name: Copy offline packages to target server
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "/tmp/docker-offline-packages/{{ item | basename }}"
+        mode: "0644"
+      loop: "{{ docker_offline_package_files_sorted }}"
+      tags:
+        - install
+        - offline
+
+    - name: Install Docker packages from offline files (Ubuntu)
+      ansible.builtin.apt:
+        deb: "/tmp/docker-offline-packages/{{ item | basename }}"
+        state: present
+      loop: "{{ docker_offline_package_files_sorted }}"
+      when: ansible_distribution == 'Ubuntu'
+      notify: Restart docker
+      tags:
+        - install
+        - offline
+
+    - name: Install Docker packages from offline files (Rocky)
+      ansible.builtin.package:
+        name: "/tmp/docker-offline-packages/{{ item | basename }}"
+        state: present
+      loop: "{{ docker_offline_package_files_sorted }}"
+      when: ansible_distribution == 'Rocky'
+      notify: Restart docker
+      tags:
+        - install
+        - offline
+
+- name: Skip installation message
+  ansible.builtin.debug:
+    msg: "Docker is already installed. Skipping offline installation."
+  when: docker_already_installed
+  tags:
+    - install
+    - offline
+
+- name: Clean up temporary directory
+  ansible.builtin.file:
+    path: /tmp/docker-offline-packages
+    state: absent
+  tags:
+    - install
+    - offline

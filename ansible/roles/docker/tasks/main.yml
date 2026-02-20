@@ -1,0 +1,65 @@
+---
+- name: Include docker variables for the specific os
+  ansible.builtin.include_vars:
+    file: "{{ ansible_distribution | lower }}.yml"
+
+- name: Determine OS codename/version for offline files path
+  ansible.builtin.set_fact:
+    docker_offline_os_version: >-
+      {{
+        ansible_lsb.codename if ansible_distribution == 'Ubuntu'
+        else ('rocky' + ansible_distribution_major_version | string)
+      }}
+
+- name: Check if offline files exist on control node
+  ansible.builtin.stat:
+    path: "{{ role_path }}/offline_files/{{ docker_offline_os_version }}/{{ docker_version }}"
+  delegate_to: localhost
+  run_once: true
+  become: false
+  register: docker_offline_files_check
+
+- name: Auto-detect install type based on offline files availability
+  ansible.builtin.set_fact:
+    docker_install_type: >-
+      {{
+        'offline' if (docker_offline_files_check.stat.exists and (docker_install_type is not defined or docker_install_type == "auto"))
+        else (docker_install_type | default('online'))
+      }}
+
+- name: Prepare
+  ansible.builtin.import_tasks: prepare.yml
+  become: true
+  tags:
+    - python
+    - prepare
+
+- name: Install docker (online)
+  ansible.builtin.import_tasks: install_online.yml
+  when: docker_install_type == "online"
+  tags:
+    - install
+    - online
+
+- name: Install docker (offline)
+  ansible.builtin.import_tasks: install_offline.yml
+  when: docker_install_type == "offline"
+  tags:
+    - install
+    - offline
+
+- name: Configuration
+  ansible.builtin.import_tasks: configuration.yml
+  tags:
+    - config
+    - daemon
+
+- name: Interpreter
+  ansible.builtin.import_tasks: interpreter.yml
+  tags:
+    - interpreter
+
+- name: Deployer user
+  ansible.builtin.import_tasks: deployer_user.yml
+  tags:
+    - deployer

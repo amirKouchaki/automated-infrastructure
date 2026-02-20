@@ -1,0 +1,20 @@
+- name: Rewrite all Ubuntu mirrors to ArvanCloud
+  ansible.builtin.replace:
+    path: /etc/apt/sources.list.d/ubuntu.sources
+    regexp: 'http://(archive|security)\.ubuntu\.com/ubuntu'
+    replace: "{{ common_apt_mirror_uri }}"
+
+- name: Update packages cache
+  ansible.builtin.package:
+    update_cache: true
+  changed_when: false
+
+- name: Install prerequisite packages
+  ansible.builtin.package:
+    name: "{{ common_prerequisite_packages }}"
+    state: present
+
+- name: Install basic packages
+  ansible.builtin.package:
+    name: "{{ common_packages }}"
+    state: present

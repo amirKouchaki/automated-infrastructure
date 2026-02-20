@@ -1,0 +1,28 @@
+# Terraform local state and plans
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+
+# Local override files
+*.auto.tfvars
+*.auto.tfvars.json.bak
+
+# Secrets
+ansible/vault/*.txt
+!ansible/vault/README.md
+
+# Real environment config
+.env
+!.env.example
+
+# Ansible runtime artifacts
+.ansible/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# macOS
+.DS_Store

@@ -1,0 +1,35 @@
+---
+# Online installation tasks for Docker
+
+- name: Prepare docker repository
+  ansible.builtin.include_tasks:
+    file: "{{ ansible_distribution | lower }}_repo.yml"
+  tags:
+    - install
+    - online
+    - repo
+
+- name: Set docker packages specific versions (only first two)
+  ansible.builtin.set_fact:
+    docker_packages: >-
+      {{
+        [
+          docker_packages[0] ~ ( '=' if ansible_distribution == 'Ubuntu' else '-' ) ~ docker_versions_raw.results[0].stdout,
+          docker_packages[1] ~ ( '=' if ansible_distribution == 'Ubuntu' else '-' ) ~ docker_versions_raw.results[1].stdout
+        ]
+        + docker_packages[2:]
+      }}
+  when: docker_version is defined and docker_version != "latest"
+  tags:
+    - install
+    - online
+
+- name: Install docker packages from repository
+  ansible.builtin.package:
+    name: "{{ docker_packages }}"
+    state: present
+    allow_downgrade: true
+  notify: Restart docker
+  tags:
+    - install
+    - online

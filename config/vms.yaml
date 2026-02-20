@@ -1,0 +1,55 @@
+vms:
+  infra:
+    - name: bind9
+      is_core: true
+      vmid_offset: null
+      ip_last_octet: null
+      cpu: null
+      memory: null
+      main_disk_size: null
+      disk_profile: local_lvm
+      ansible_groups: [bind9, dns, core]
+      description: Bind9 private DNS server
+    - name: registry
+      is_core: true
+      vmid_offset: null
+      ip_last_octet: null
+      cpu: null
+      memory: null
+      main_disk_size: null
+      disk_profile: vm_drives
+      ansible_groups: [registry, nexus, core]
+      description: Registry and Nexus host
+  dmz:
+    - name: dmz-rp-1
+      is_core: true
+      vmid_offset: null
+      ip_last_octet: null
+      cpu: null
+      memory: null
+      main_disk_size: null
+      disk_profile: local_lvm
+      ansible_groups: [reverse_proxy, dmz_proxy, core]
+      description: DMZ reverse proxy
+  internal-ingress:
+    - name: internal-proxy-1
+      is_core: true
+      vmid_offset: null
+      ip_last_octet: null
+      cpu: null
+      memory: null
+      main_disk_size: null
+      disk_profile: local_lvm
+      ansible_groups: [reverse_proxy, internal_proxy, core]
+      description: Internal ingress proxy
+  media:
+    - name: homelab-essentials
+      is_core: true
+      vmid_offset: null
+      ip_last_octet: null
+      cpu: null
+      memory: null
+      main_disk_size: null
+      disk_profile: hdd_tank
+      ansible_groups: [media, core]
+      description: Media stack host

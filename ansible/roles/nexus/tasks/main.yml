@@ -1,0 +1,40 @@
+---
+- name: Validate nexus inputs when enabled
+  ansible.builtin.assert:
+    that:
+      - nexus_image is defined
+      - nexus_image | length > 0
+    fail_msg: "Set nexus_image before enabling nexus role."
+  when: nexus_enabled | bool
+
+- name: Ensure nexus compose directory exists
+  ansible.builtin.file:
+    path: "{{ nexus_compose_dir }}"
+    state: directory
+    mode: "0755"
+  when: nexus_enabled | bool
+
+- name: Ensure nexus data directory exists
+  ansible.builtin.file:
+    path: "{{ nexus_data_dir }}"
+    state: directory
+    mode: "0755"
+  when: nexus_enabled | bool
+
+- name: Render nexus docker compose file
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ nexus_compose_file }}"
+    mode: "0644"
+  when: nexus_enabled | bool
+
+- name: Apply nexus compose project
+  community.docker.docker_compose_v2:
+    project_src: "{{ nexus_compose_dir }}"
+    state: present
+  when: nexus_enabled | bool
+
+- name: Nexus role scaffold note
+  ansible.builtin.debug:
+    msg: "Nexus image/path and repo/user model are required before enabling this role."
+  when: not (nexus_enabled | bool)

@@ -1,0 +1,17 @@
+routeros:
+  vm_name: routeros
+  description: RouterOS CHR VM
+  cpu: 1
+  memory: 512
+  disk_storage: local-lvm
+  disk_size: 256M
+  initial_host_ip: ${ROUTEROS_INITIAL_HOST_IP:-192.168.1.9}
+  static_host_ip: ${ROUTEROS_STATIC_HOST_IP:-192.168.1.202}
+  wan_static_cidr: ${ROUTEROS_WAN_STATIC_CIDR:-192.168.1.202/24}
+  wan_gateway: ${ROUTEROS_WAN_GATEWAY:-192.168.1.1}
+  wan_interface_name: WAN
+  lan_interface_name: LAN
+  lan_bridge_name: bridge-lan
+  username: ${ROUTEROS_USERNAME:-admin}
+  password_env: ROUTEROS_PASSWORD
+  insecure: true

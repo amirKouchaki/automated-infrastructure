@@ -1,0 +1,8 @@
+domain: ${DOMAIN:-mumla.ir}
+
+runtime:
+  required_env:
+    - PROXMOX_API_TOKEN_ID
+    - PROXMOX_API_TOKEN_SECRET
+    - ROUTEROS_PASSWORD
+    - SUDO_USER_PASSWORD

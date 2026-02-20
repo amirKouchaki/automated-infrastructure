@@ -1,0 +1,20 @@
+- name: Install base packages
+  ansible.builtin.include_tasks:
+    file: packages.yml
+    apply:
+      tags:
+        - packages
+  tags:
+    - packages
+
+- name: Create passwordless sudoers
+  ansible.builtin.include_tasks:
+    file: sudoers.yml
+    apply:
+      tags:
+        - sudoers
+  loop: "{{ common_passwordless_sudoers }}"
+  loop_control:
+    loop_var: sudoer_user
+  tags:
+    - sudoers

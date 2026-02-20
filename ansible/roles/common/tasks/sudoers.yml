@@ -1,0 +1,7 @@
+- name: Create sudoers file for {{ sudoer_user }}
+  ansible.builtin.template:
+    src: passwordless-sudoer.j2
+    dest: "/etc/sudoers.d/00-{{ sudoer_user }}"
+    mode: "0400"
+    owner: root
+    group: root

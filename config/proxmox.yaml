@@ -1,0 +1,5 @@
+proxmox:
+  host_url: ${PROXMOX_HOST_URL}
+  insecure: ${PROXMOX_INSECURE:-true}
+  user: ${PROXMOX_USER}
+  credential_source: environment

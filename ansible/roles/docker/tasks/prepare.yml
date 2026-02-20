@@ -1,0 +1,26 @@
+---
+# Shared tasks used by both online and offline installation methods
+
+- name: Remove conflicting packages before installing docker
+  ansible.builtin.package:
+    name: "{{ docker_conflicting_packages }}"
+    state: absent
+  tags:
+    - prepare
+
+- name: Install required python packages for docker tasks
+  ansible.builtin.package:
+    name: "{{ docker_required_python_packages }}"
+    state: present
+    update_cache: true
+  tags:
+    - prepare
+    - python
+
+- name: Install required packages for docker
+  ansible.builtin.package:
+    name: "{{ docker_required_packages }}"
+    state: present
+    update_cache: true
+  tags:
+    - prepare
