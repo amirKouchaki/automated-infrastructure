@@ -31,6 +31,20 @@ resource "routeros_firewall_addr_list" "private_address_space" {
   address = each.value
 }
 
+resource "routeros_firewall_addr_list" "admin_vpn_subnet" {
+  list    = local.admin_vpn_subnet_list_name
+  address = var.wireguard_admin_interface_subnet
+}
+
+# Exclude admin-vpn sourced traffic from VPN marking.
+resource "routeros_ip_firewall_mangle" "prerouting_exclude_admin_vpn_source" {
+  chain            = "prerouting"
+  action           = "accept"
+  src_address_list = local.admin_vpn_subnet_list_name
+  place_before     = routeros_ip_firewall_mangle.prerouting_exclude_private.id
+  comment          = "Exclude admin-vpn sourced traffic from external-vpn policy"
+}
+
 # Exclude private destinations from VPN marking.
 resource "routeros_ip_firewall_mangle" "prerouting_exclude_private" {
   chain            = "prerouting"
@@ -70,6 +84,7 @@ resource "routeros_ip_firewall_mangle" "prerouting_mark_http_external_vpn" {
   comment           = "Mark non-Iran TCP egress for routing via external-vpn"
 
   depends_on = [
+    routeros_firewall_addr_list.admin_vpn_subnet,
     routeros_firewall_addr_list.iran_cidrs,
     routeros_firewall_addr_list.managed_vlan_subnets,
     routeros_firewall_addr_list.private_address_space,

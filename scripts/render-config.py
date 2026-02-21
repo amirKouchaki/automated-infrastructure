@@ -162,6 +162,13 @@ def main() -> int:
         }
         for vlan in networking["vlans"]
     }
+    bind9_ip = normalized.get("bind9_ip")
+    if not bind9_ip:
+        print(
+            "ERROR: bind9 VM/IP not found; admin VPN DNS is fixed to bind9",
+            file=sys.stderr,
+        )
+        return 1
 
     router_config_tfvars = {
         "routeros_host": routeros["static_host_ip"],
@@ -179,6 +186,18 @@ def main() -> int:
         "l2tp_shared_secret": routeros["external_vpn"]["l2tp_shared_secret"],
         "iran_cidrs": routeros["external_vpn"]["iran_cidrs"],
         "http_destination_ports": routeros["external_vpn"]["http_destination_ports"],
+        "wireguard_admin_interface_name": routeros["admin_vpn"]["interface_name"],
+        "wireguard_admin_interface_cidr": routeros["admin_vpn"]["interface_cidr"],
+        "wireguard_admin_interface_subnet": routeros["admin_vpn"]["interface_subnet"],
+        "wireguard_admin_peer_name": routeros["admin_vpn"]["peer_name"],
+        "wireguard_admin_client_cidr": routeros["admin_vpn"]["client_cidr"],
+        "wireguard_admin_server_private_key": routeros["admin_vpn"]["server_private_key"],
+        "wireguard_admin_server_public_key": routeros["admin_vpn"]["server_public_key"],
+        "wireguard_admin_client_private_key": routeros["admin_vpn"]["client_private_key"],
+        "wireguard_admin_client_public_key": routeros["admin_vpn"]["client_public_key"],
+        "wireguard_admin_dns_server": bind9_ip,
+        "wireguard_admin_client_allowed_ips": routeros["admin_vpn"]["client_allowed_ips"],
+        "wireguard_admin_config_output_path": routeros["admin_vpn"]["config_output_path"],
         "wan_interface_name": routeros["wan_interface_name"],
         "lan_interface_name": routeros["lan_interface_name"],
         "lan_bridge_name": routeros["lan_bridge_name"],

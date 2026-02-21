@@ -20,6 +20,7 @@ This repository provides a phased, idempotent homelab automation workflow built 
 - Config is split by concern under `config/` (see `config/README.md`).
 - RouterOS egress policy is list-driven via `networking.internet_enabled_vlans`.
 - Non-Iran TCP egress is policy-routed through `external-vpn` L2TP using Iran CIDR exclusions.
+- Admin WireGuard VPN is provisioned in `router-config` for full internal segment access and is explicitly excluded from external-vpn policy routing.
 - Filesystem paths are config-owned and repository-relative; environment variables must not carry absolute paths.
 
 ## Quick Start
@@ -27,12 +28,13 @@ This repository provides a phased, idempotent homelab automation workflow built 
 1. Copy `.env.example` to `.env`, then fill required values.
 2. Edit files under `config/` for categorized defaults and topology.
 3. Run `make setup` (creates venv, installs Python deps and Ansible collections locally).
-4. Run `make validate`.
-5. Run `make render`.
-6. Run `make infra-stage1` (`router-vm` only).
-7. Perform manual router bootstrap checkpoint (discover DHCP IP if needed).
-8. Run `make infra-stage2` (`router-config -> core-vms -> segmented-vms -> nexus-config`).
-9. Run `make ansible` (`bootstrap-hosts -> core-services -> proxy-services`).
+4. Run `make key-generate` to write WireGuard key values into `.env` (it prompts before overwriting existing keys).
+5. Run `make validate`.
+6. Run `make render`.
+7. Run `make infra-stage1` (`router-vm` only).
+8. Perform manual router bootstrap checkpoint (discover DHCP IP if needed).
+9. Run `make infra-stage2` (`router-config -> core-vms -> segmented-vms -> nexus-config`).
+10. Run `make ansible` (`bootstrap-hosts -> core-services -> proxy-services`).
 
 Router bootstrap note:
 
@@ -41,7 +43,12 @@ Router bootstrap note:
   - `ROUTEROS_USE_INITIAL_HOST_FOR_BOOTSTRAP=true`
 - After static IP is configured, set `ROUTEROS_USE_INITIAL_HOST_FOR_BOOTSTRAP=false`.
 - RouterOS Terraform provider uses REST transport (`ROUTEROS_PROVIDER_SCHEME` and `ROUTEROS_PROVIDER_PORT`), not WinBox protocol.
-- `router-config` also requires L2TP policy-routing env values: `L2TP_SERVER`, `L2TP_USER`, `L2TP_PASSWORD`, `L2TP_SHARED_SECRET`.
+- `router-config` requires L2TP policy-routing env values: `L2TP_SERVER`, `L2TP_USER`, `L2TP_PASSWORD`, `L2TP_SHARED_SECRET`.
+- `router-config` requires WireGuard admin key pair values (written by `make key-generate`).
+- WireGuard endpoint is always `routeros.static_host_ip` and port is fixed to `51820`.
+- Admin WireGuard subnet defaults are `10.80.0.1/24` (router) and `10.80.0.2/32` (peer).
+- Admin WireGuard client DNS is fixed to the `bind9` VM IP.
+- After successful `router-config`, the generated admin client profile is written to `generated/wireguard/admin-vpn.conf`.
 
 ## Make Targets
 
@@ -54,6 +61,7 @@ Router bootstrap note:
 - `make infra` is a compatibility alias for stage1 + manual checkpoint reminder.
 - `make ansible` runs Ansible phases in strict order.
 - `make all` runs `validate + render + infra` and stops at manual checkpoint.
+- `make key-generate` generates and writes stable WireGuard server/client key pairs into `.env`.
 - Legacy aliases still work: `tf01..tf05`, `ansible-bootstrap`, `ansible-core`, `ansible-proxies`.
 
 ## Documentation Contract

@@ -17,6 +17,7 @@
 
 - Config sources: `config/*.yaml` + `.env`
 - Generated outputs: `generated/`
+- Generated WireGuard client profile: `generated/wireguard/admin-vpn.conf`
 - Terraform roots: `terraform/NN-*`
 - Ansible roles: `ansible/roles/<role>`
 - Service compose path convention: `/opt/<service>/docker-compose.yml` and `/opt/<service>/_data`

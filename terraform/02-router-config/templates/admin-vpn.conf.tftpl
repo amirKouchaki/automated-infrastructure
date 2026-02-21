@@ -1,0 +1,10 @@
+[Interface]
+PrivateKey = ${client_private_key}
+Address = ${client_cidr}
+DNS = ${dns_server}
+
+[Peer]
+PublicKey = ${server_public_key}
+Endpoint = ${endpoint_host}:${listen_port}
+AllowedIPs = ${join(", ", allowed_ips)}
+PersistentKeepalive = ${persistent_keepalive_seconds}

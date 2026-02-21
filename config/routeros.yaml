@@ -33,3 +33,13 @@ routeros:
     # TCP destination ports to policy-route via external-vpn.
     # Empty list means all TCP destination ports.
     http_destination_ports: []
+  admin_vpn:
+    interface_name: admin-vpn
+    interface_cidr: 10.80.0.1/24
+    peer_name: admin-device
+    client_cidr: 10.80.0.2/32
+    server_private_key: "${WIREGUARD_ADMIN_SERVER_PRIVATE_KEY}"
+    server_public_key: "${WIREGUARD_ADMIN_SERVER_PUBLIC_KEY}"
+    client_private_key: "${WIREGUARD_ADMIN_CLIENT_PRIVATE_KEY}"
+    client_public_key: "${WIREGUARD_ADMIN_CLIENT_PUBLIC_KEY}"
+    config_output_path: generated/wireguard/admin-vpn.conf

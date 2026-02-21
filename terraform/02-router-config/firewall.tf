@@ -21,7 +21,7 @@ resource "routeros_ip_firewall_filter" "forward_established_related" {
   chain            = "forward"
   action           = "accept"
   connection_state = "established,related"
-  comment          = "Accept established/related forward traffic"
+  comment          = "Accept established/related forward traffic (WAN/external-vpn/admin-vpn)"
 }
 
 # Drop malformed packets early for cleaner and safer forwarding behavior.
@@ -30,6 +30,32 @@ resource "routeros_ip_firewall_filter" "forward_drop_invalid" {
   action           = "drop"
   connection_state = "invalid"
   comment          = "Drop invalid forward traffic"
+}
+
+# Allow WireGuard handshake on WAN.
+resource "routeros_ip_firewall_filter" "input_allow_admin_vpn_handshake" {
+  chain        = "input"
+  action       = "accept"
+  protocol     = "udp"
+  dst_port     = tostring(local.wireguard_admin_listen_port)
+  in_interface = routeros_interface_ethernet.wan.name
+  comment      = "Allow admin-vpn WireGuard handshake on WAN"
+}
+
+# Allow router management traffic arriving from admin-vpn clients.
+resource "routeros_ip_firewall_filter" "input_allow_admin_vpn_router_access" {
+  chain        = "input"
+  action       = "accept"
+  in_interface = routeros_interface_wireguard.admin_vpn.name
+  comment      = "Allow admin-vpn access to router services"
+}
+
+# Allow full admin-vpn reachability across managed segments.
+resource "routeros_ip_firewall_filter" "forward_allow_admin_vpn_any" {
+  chain        = "forward"
+  action       = "accept"
+  in_interface = routeros_interface_wireguard.admin_vpn.name
+  comment      = "Allow admin-vpn reachability to managed networks"
 }
 
 # User-approved segment-to-segment exceptions only.
@@ -95,6 +121,7 @@ resource "routeros_move_items" "forward_filter_order" {
     [
       routeros_ip_firewall_filter.forward_established_related.id,
       routeros_ip_firewall_filter.forward_drop_invalid.id,
+      routeros_ip_firewall_filter.forward_allow_admin_vpn_any.id,
     ],
     [
       for key in sort(keys(routeros_ip_firewall_filter.forward_inter_vlan_allowlist)) :

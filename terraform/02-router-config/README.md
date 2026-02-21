@@ -8,15 +8,17 @@
 - Apply static WAN IP baseline.
 - Enforce internet egress only for configured `internet_enabled_vlans`.
 - Create L2TP client `external-vpn` for policy-routed traffic.
+- Create admin WireGuard interface + peer for full internal admin access.
 - Load Iran CIDRs into RouterOS address lists and exclude them from VPN policy routing.
+- Exclude admin WireGuard source subnet from external-vpn policy routing.
 - Policy-route configured TCP destination ports (`http_destination_ports`) from internet-enabled VLANs to non-Iran, non-private destinations through `external-vpn`.
 - If `http_destination_ports` is empty (default), all TCP destination ports are policy-routed.
+- Render deterministic admin WireGuard client profile from Terraform template output.
 - Apply deterministic NAT + firewall ordering with descriptive, consistent rule comments.
 
 ## Does NOT Manage
 
 - Final inter-VLAN policy matrix (only optional allow-list scaffold exists).
-- RouterOS WireGuard server/peers.
 - Application-specific L7 policies.
 
 ## Inputs
@@ -27,6 +29,19 @@
 - VLAN definitions generated from `config/*.yaml` + `.env`
 - `internet_enabled_vlans` list (VLAN names) for egress allow policy
 - L2TP external VPN parameters: `l2tp_server`, `l2tp_user`, `l2tp_password`, `l2tp_shared_secret`
+- WireGuard admin VPN parameters:
+  - `wireguard_admin_interface_cidr`
+  - `wireguard_admin_client_cidr`
+  - `wireguard_admin_server_private_key`
+  - `wireguard_admin_server_public_key`
+  - `wireguard_admin_client_private_key`
+  - `wireguard_admin_client_public_key`
+- WireGuard admin endpoint host is fixed to `routeros_host` (static WAN router IP)
+- WireGuard listen port is fixed to `51820`
+- WireGuard persistent keepalive is fixed to `25`
+- WireGuard allowed IPs are all configured VLAN subnets
+- Default admin WireGuard addressing is `10.80.0.1/24` (router) and `10.80.0.2/32` (peer)
+- `bind9` VM IP is used as the WireGuard client DNS server (fixed behavior)
 - Iran CIDR list (`iran_cidrs`) generated from configured source file
 - Optional Iran CIDR test limiter (`routeros.external_vpn.iran_cidrs_apply_limit` in config):
   - `0` uses full list
@@ -42,6 +57,8 @@
 - VLAN interface names
 - Internet-enabled VLAN policy list
 - External VPN interface and routing table names
+- Admin WireGuard interface name
+- Admin WireGuard client profile output path
 
 ## Idempotency Notes
 
@@ -58,6 +75,7 @@
 
 - `ROUTEROS_PASSWORD` if your RouterOS admin account has a password set; empty is allowed for initial/default setups
 - `L2TP_PASSWORD` and `L2TP_SHARED_SECRET` for `external-vpn` client authentication
+- `WIREGUARD_ADMIN_SERVER_PRIVATE_KEY` and `WIREGUARD_ADMIN_CLIENT_PRIVATE_KEY` for admin VPN profile generation
 
 ## Bootstrap Note
 

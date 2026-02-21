@@ -2,12 +2,13 @@
 #
 # Recommended execution order:
 #   1) make setup
-#   2) make validate
-#   3) make render
-#   4) make infra-stage1
-#   5) manual router bootstrap checkpoint
-#   6) make infra-stage2
-#   7) make ansible
+#   2) make key-generate
+#   3) make validate
+#   4) make render
+#   5) make infra-stage1
+#   6) manual router bootstrap checkpoint
+#   7) make infra-stage2
+#   8) make ansible
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
@@ -24,12 +25,13 @@ ANSIBLE_COLLECTIONS_PATH := $(CURDIR)/.ansible/collections
 help:
 	@echo "Execution order:"
 	@echo "  1) make setup"
-	@echo "  2) make validate"
-	@echo "  3) make render"
-	@echo "  4) make infra-stage1"
-	@echo "  5) manual router checkpoint (discover DHCP IP if needed)"
-	@echo "  6) make infra-stage2"
-	@echo "  7) make ansible"
+	@echo "  2) make key-generate"
+	@echo "  3) make validate"
+	@echo "  4) make render"
+	@echo "  5) make infra-stage1"
+	@echo "  6) manual router checkpoint (discover DHCP IP if needed)"
+	@echo "  7) make infra-stage2"
+	@echo "  8) make ansible"
 	@echo ""
 	@echo "Setup:"
 	@echo "  setup                Create local venv + install Python deps + collections"
@@ -60,6 +62,8 @@ help:
 	@echo ""
 	@echo "Utilities:"
 	@echo "  fmt                  Terraform fmt"
+	@echo "  key-generate         Generate and write WireGuard admin keys into .env (asks before overwrite)"
+	@echo "  wireguard-keys       Alias for key-generate"
 	@echo "  all                  validate + render + infra (stops at manual checkpoint)"
 
 # -- Setup --------------------------------------------------------------------
@@ -193,3 +197,12 @@ all: validate render infra
 .PHONY: fmt
 fmt:
 	terraform fmt -recursive
+
+.PHONY: key-generate
+# Generate WireGuard server/client key pairs and write/update .env keys (interactive overwrite prompt).
+key-generate:
+	./scripts/generate-wireguard-keypair.sh --env-file .env
+
+.PHONY: wireguard-keys
+# Backward-compatible alias.
+wireguard-keys: key-generate

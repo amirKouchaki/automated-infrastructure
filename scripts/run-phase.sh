@@ -84,6 +84,30 @@ terraform_apply() {
   terraform -chdir="${repo_root}/${phase_dir}" apply -input=false -auto-approve -var-file="${repo_root}/${var_file}"
 }
 
+write_router_config_artifacts() {
+  local phase_dir="$1"
+  if [[ "${phase_dir}" != "terraform/02-router-config" ]]; then
+    return 0
+  fi
+
+  local config_rel_path
+  config_rel_path="$(terraform -chdir="${repo_root}/${phase_dir}" output -raw wireguard_admin_client_config_path)"
+  if [[ -z "${config_rel_path}" ]]; then
+    echo "ERROR: wireguard_admin_client_config_path output is empty"
+    exit 1
+  fi
+  if [[ "${config_rel_path}" = /* ]]; then
+    echo "ERROR: wireguard_admin_client_config_path must be repository-relative: ${config_rel_path}"
+    exit 1
+  fi
+
+  local config_abs_path="${repo_root}/${config_rel_path}"
+  mkdir -p "$(dirname "${config_abs_path}")"
+  terraform -chdir="${repo_root}/${phase_dir}" output -raw wireguard_admin_client_config > "${config_abs_path}"
+  chmod 600 "${config_abs_path}"
+  echo "Wrote admin WireGuard client config: ${config_rel_path}"
+}
+
 ansible_run() {
   local playbook="$1"
   local ansible_playbook_bin="${ANSIBLE_PLAYBOOK_BIN:-ansible-playbook}"
@@ -113,6 +137,7 @@ case "$phase" in
   router-config|tf02)
     ensure_generated
     terraform_apply "terraform/02-router-config" "generated/terraform/02-router-config.auto.tfvars.json"
+    write_router_config_artifacts "terraform/02-router-config"
     ;;
   core-vms|tf03)
     ensure_generated

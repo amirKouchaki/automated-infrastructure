@@ -86,6 +86,62 @@ variable "http_destination_ports" {
   }
 }
 
+variable "wireguard_admin_interface_name" {
+  type    = string
+  default = "admin-vpn"
+}
+
+variable "wireguard_admin_interface_cidr" {
+  type = string
+}
+
+variable "wireguard_admin_interface_subnet" {
+  type = string
+}
+
+variable "wireguard_admin_peer_name" {
+  type = string
+}
+
+variable "wireguard_admin_client_cidr" {
+  type = string
+}
+
+variable "wireguard_admin_server_private_key" {
+  type      = string
+  sensitive = true
+}
+
+variable "wireguard_admin_server_public_key" {
+  type = string
+}
+
+variable "wireguard_admin_client_private_key" {
+  type      = string
+  sensitive = true
+}
+
+variable "wireguard_admin_client_public_key" {
+  type = string
+}
+
+variable "wireguard_admin_dns_server" {
+  type = string
+}
+
+variable "wireguard_admin_client_allowed_ips" {
+  type = list(string)
+
+  validation {
+    condition     = length(var.wireguard_admin_client_allowed_ips) > 0
+    error_message = "wireguard_admin_client_allowed_ips must contain at least one CIDR."
+  }
+}
+
+variable "wireguard_admin_config_output_path" {
+  type = string
+}
+
 variable "wan_interface_name" {
   type    = string
   default = "WAN"

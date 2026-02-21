@@ -42,5 +42,5 @@ Each component README must include:
 
 ## Generated Artifact Policy
 
-Files under `generated/` are output artifacts. They are rebuildable from `config/*.yaml` + `.env` via scripts and must not be edited manually.
+Files under `generated/` are output artifacts. They are rebuildable from `config/*.yaml` + `.env` via render scripts and Terraform phase execution and must not be edited manually.
 Generated files are gitignored because they may include sensitive runtime values.

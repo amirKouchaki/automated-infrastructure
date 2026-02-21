@@ -7,6 +7,8 @@
 - Allow internet egress only from `internet_enabled_vlans`
 - Deny WAN egress from non-approved managed VLAN segments
 - Deny `external-vpn` egress from non-approved managed VLAN segments
+- Allow WireGuard handshake on WAN for admin VPN
+- Allow admin-vpn ingress for router management and managed-network forwarding
 - Default drop forward chain
 - RouterOS rule comments are descriptive text without numeric/prefix tags.
 
@@ -15,6 +17,7 @@
 - L2TP client `external-vpn` is configured without replacing main default route.
 - Routing table `external-vpn` is used only for marked traffic.
 - Mangle exclusions run before mark:
+  - admin-vpn source subnet
   - private address space
   - managed VLAN subnets
   - Iran CIDR list

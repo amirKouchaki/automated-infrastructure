@@ -5,12 +5,13 @@
 1. Copy `.env.example` to `.env` and update values.
 2. Update `config/*.yaml` categorized configuration files.
 3. Run setup: `make setup`.
-4. Validate config: `make validate`.
-5. Run render pipeline: `make render`.
-6. Apply Terraform stage 1 only: `make infra-stage1`.
-7. Perform manual router bootstrap checkpoint.
-8. Apply Terraform stage 2: `make infra-stage2`.
-9. Run Ansible playbooks in strict order: `make ansible`.
+4. Generate admin WireGuard key pairs: `make key-generate`.
+5. Validate config: `make validate`.
+6. Run render pipeline: `make render`.
+7. Apply Terraform stage 1 only: `make infra-stage1`.
+8. Perform manual router bootstrap checkpoint.
+9. Apply Terraform stage 2: `make infra-stage2`.
+10. Run Ansible playbooks in strict order: `make ansible`.
 
 ## Phase Targets and Meaning
 
@@ -36,6 +37,9 @@ Ansible targets:
 - `router-config` can target `routeros_static_host_ip` (default) or initial IP override during first-time bootstrap.
 - RouterOS provider transport defaults to `https:443`; override with `ROUTEROS_PROVIDER_SCHEME` and `ROUTEROS_PROVIDER_PORT` if your REST service is exposed differently.
 - `router-config` now requires L2TP env values for policy routing: `L2TP_SERVER`, `L2TP_USER`, `L2TP_PASSWORD`, `L2TP_SHARED_SECRET`.
+- `router-config` requires WireGuard admin key pair env values; generate and write them with `make key-generate` (prompted before overwrite).
+- WireGuard endpoint is fixed to `routeros.static_host_ip` and port is fixed to `51820`.
+- After successful `router-config`, admin VPN client profile is exported to `generated/wireguard/admin-vpn.conf`.
 - For first-time router bootstrap, discover DHCP IP manually and set:
   - `ROUTEROS_INITIAL_HOST_IP=<discovered-ip>`
   - `ROUTEROS_USE_INITIAL_HOST_FOR_BOOTSTRAP=true`

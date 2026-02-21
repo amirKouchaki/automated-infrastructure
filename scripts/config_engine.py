@@ -273,6 +273,36 @@ def _load_ip_ranges_file(path_value: str, field_name: str, issues: ValidationIss
     return str(path), cidrs
 
 
+def _resolve_repo_relative_path(
+    path_value: str,
+    field_name: str,
+    issues: ValidationIssues,
+    *,
+    must_exist: bool,
+) -> Tuple[str, str]:
+    repo_root = Path(__file__).resolve().parents[1]
+    raw_path = Path(path_value).expanduser()
+    if raw_path.is_absolute():
+        issues.errors.append(
+            f"{field_name} must be repository-relative; absolute paths are not allowed"
+        )
+        return str(raw_path), str(raw_path)
+
+    path = (repo_root / raw_path).resolve()
+    try:
+        relative = str(path.relative_to(repo_root))
+    except ValueError:
+        issues.errors.append(
+            f"{field_name} must stay inside repository root; got: {raw_path}"
+        )
+        return str(raw_path), str(raw_path)
+
+    if must_exist and not path.exists():
+        issues.errors.append(f"{field_name} not found: {path}")
+
+    return relative, str(path)
+
+
 def _slug_group_name(raw: str) -> str:
     return raw.replace("-", "_")
 
@@ -606,6 +636,156 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
     external_vpn_cfg["http_destination_ports"] = http_destination_ports
     routeros["external_vpn"] = external_vpn_cfg
 
+    admin_vpn_cfg = _get(config, ["routeros", "admin_vpn"], issues) or {}
+    for field in [
+        "interface_name",
+        "interface_cidr",
+        "peer_name",
+        "client_cidr",
+        "server_private_key",
+        "server_public_key",
+        "client_private_key",
+        "client_public_key",
+        "config_output_path",
+    ]:
+        _get(config, ["routeros", "admin_vpn", field], issues)
+
+    admin_vpn_interface_name = _ensure_non_empty_string(
+        admin_vpn_cfg.get("interface_name"),
+        "routeros.admin_vpn.interface_name",
+        issues,
+    )
+    admin_vpn_interface_cidr = _ensure_non_empty_string(
+        admin_vpn_cfg.get("interface_cidr"),
+        "routeros.admin_vpn.interface_cidr",
+        issues,
+    )
+    admin_vpn_peer_name = _ensure_non_empty_string(
+        admin_vpn_cfg.get("peer_name"),
+        "routeros.admin_vpn.peer_name",
+        issues,
+    )
+    admin_vpn_client_cidr = _ensure_non_empty_string(
+        admin_vpn_cfg.get("client_cidr"),
+        "routeros.admin_vpn.client_cidr",
+        issues,
+    )
+    admin_vpn_server_private_key = _ensure_non_empty_string(
+        admin_vpn_cfg.get("server_private_key"),
+        "routeros.admin_vpn.server_private_key",
+        issues,
+    )
+    admin_vpn_server_public_key = _ensure_non_empty_string(
+        admin_vpn_cfg.get("server_public_key"),
+        "routeros.admin_vpn.server_public_key",
+        issues,
+    )
+    admin_vpn_client_private_key = _ensure_non_empty_string(
+        admin_vpn_cfg.get("client_private_key"),
+        "routeros.admin_vpn.client_private_key",
+        issues,
+    )
+    admin_vpn_client_public_key = _ensure_non_empty_string(
+        admin_vpn_cfg.get("client_public_key"),
+        "routeros.admin_vpn.client_public_key",
+        issues,
+    )
+    admin_vpn_output_path = _ensure_non_empty_string(
+        admin_vpn_cfg.get("config_output_path"),
+        "routeros.admin_vpn.config_output_path",
+        issues,
+    )
+
+    admin_vpn_listen_port = 51820
+    admin_vpn_persistent_keepalive_seconds = 25
+    admin_vpn_endpoint_host = static_host_ip
+    if not admin_vpn_endpoint_host:
+        issues.errors.append(
+            "routeros.static_host_ip is required because admin VPN endpoint is fixed to router static WAN IP"
+        )
+
+    admin_vpn_interface_subnet = ""
+    admin_vpn_interface_ip: ipaddress.IPv4Address | None = None
+    if admin_vpn_interface_cidr:
+        try:
+            interface_obj = ipaddress.ip_interface(admin_vpn_interface_cidr)
+        except ValueError:
+            issues.errors.append("routeros.admin_vpn.interface_cidr must be valid IPv4 CIDR")
+        else:
+            if interface_obj.version != 4:
+                issues.errors.append("routeros.admin_vpn.interface_cidr must be IPv4 CIDR")
+            else:
+                admin_vpn_interface_subnet = str(interface_obj.network)
+                admin_vpn_interface_ip = interface_obj.ip
+
+    admin_vpn_client_ip: ipaddress.IPv4Address | None = None
+    if admin_vpn_client_cidr:
+        try:
+            client_net = ipaddress.ip_network(admin_vpn_client_cidr, strict=False)
+        except ValueError:
+            issues.errors.append("routeros.admin_vpn.client_cidr must be valid IPv4 CIDR")
+        else:
+            if client_net.version != 4:
+                issues.errors.append("routeros.admin_vpn.client_cidr must be IPv4 CIDR")
+            elif client_net.prefixlen != 32:
+                issues.errors.append("routeros.admin_vpn.client_cidr must be /32")
+            else:
+                admin_vpn_client_ip = client_net.network_address
+
+    if admin_vpn_interface_subnet and admin_vpn_client_ip is not None:
+        subnet_obj = ipaddress.ip_network(admin_vpn_interface_subnet)
+        if admin_vpn_client_ip not in subnet_obj:
+            issues.errors.append(
+                "routeros.admin_vpn.client_cidr must belong to routeros.admin_vpn.interface_cidr subnet"
+            )
+    if admin_vpn_interface_ip is not None and admin_vpn_client_ip is not None:
+        if admin_vpn_interface_ip == admin_vpn_client_ip:
+            issues.errors.append(
+                "routeros.admin_vpn.client_cidr must not be the same IP as routeros.admin_vpn.interface_cidr"
+            )
+
+    admin_vpn_allowed_ips: List[str] = []
+    allowed_ips: Set[str] = {str(net) for net in vlan_networks.values()}
+    admin_vpn_allowed_ips = sorted(allowed_ips)
+
+    admin_vpn_output_relative = ""
+    if admin_vpn_output_path:
+        admin_vpn_output_relative, _ = _resolve_repo_relative_path(
+            admin_vpn_output_path,
+            "routeros.admin_vpn.config_output_path",
+            issues,
+            must_exist=False,
+        )
+        if admin_vpn_output_relative and not admin_vpn_output_relative.startswith("generated/"):
+            issues.errors.append(
+                "routeros.admin_vpn.config_output_path must stay under generated/"
+            )
+
+    if admin_vpn_interface_name:
+        admin_vpn_cfg["interface_name"] = admin_vpn_interface_name
+    admin_vpn_cfg["listen_port"] = admin_vpn_listen_port
+    if admin_vpn_interface_cidr:
+        admin_vpn_cfg["interface_cidr"] = admin_vpn_interface_cidr
+    if admin_vpn_peer_name:
+        admin_vpn_cfg["peer_name"] = admin_vpn_peer_name
+    if admin_vpn_client_cidr:
+        admin_vpn_cfg["client_cidr"] = admin_vpn_client_cidr
+    if admin_vpn_endpoint_host:
+        admin_vpn_cfg["endpoint_host"] = admin_vpn_endpoint_host
+    if admin_vpn_server_private_key:
+        admin_vpn_cfg["server_private_key"] = admin_vpn_server_private_key
+    if admin_vpn_server_public_key:
+        admin_vpn_cfg["server_public_key"] = admin_vpn_server_public_key
+    if admin_vpn_client_private_key:
+        admin_vpn_cfg["client_private_key"] = admin_vpn_client_private_key
+    if admin_vpn_client_public_key:
+        admin_vpn_cfg["client_public_key"] = admin_vpn_client_public_key
+    admin_vpn_cfg["persistent_keepalive_seconds"] = admin_vpn_persistent_keepalive_seconds
+    admin_vpn_cfg["interface_subnet"] = admin_vpn_interface_subnet
+    admin_vpn_cfg["client_allowed_ips"] = admin_vpn_allowed_ips
+    admin_vpn_cfg["config_output_path"] = admin_vpn_output_relative
+    routeros["admin_vpn"] = admin_vpn_cfg
+
     vmid_cfg = _get(config, ["vmid"], issues) or {}
     starting_vm_id = _ensure_int(_get(config, ["vmid", "starting_vm_id"], issues), "vmid.starting_vm_id", issues)
     block_size = _ensure_int(_get(config, ["vmid", "block_size"], issues), "vmid.block_size", issues)
@@ -796,10 +976,13 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
     segmented_vms = [vm for vm in normalized_vms if not vm["is_core"]]
     if not core_vms:
         issues.errors.append("At least one VM must be marked is_core: true")
+    bind9_ip = next((vm["ip"] for vm in normalized_vms if vm["name"] == "bind9"), None)
+    if bind9_ip is None:
+        issues.errors.append(
+            "VM named 'bind9' is required because admin VPN DNS is fixed to bind9"
+        )
     if issues.has_issues():
         raise ConfigValidationError(issues)
-
-    bind9_ip = next((vm["ip"] for vm in normalized_vms if vm["name"] == "bind9"), None)
 
     return {
         "domain": domain,

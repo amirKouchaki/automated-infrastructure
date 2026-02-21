@@ -13,8 +13,9 @@
 ## Bootstrap Commands
 
 1. `make setup`
-2. `make validate`
-3. `make render`
+2. `make key-generate`
+3. `make validate`
+4. `make render`
 
 Required `.env` values before `router-config`:
 
@@ -22,6 +23,18 @@ Required `.env` values before `router-config`:
 - `L2TP_USER`
 - `L2TP_PASSWORD`
 - `L2TP_SHARED_SECRET`
+- `WIREGUARD_ADMIN_SERVER_PRIVATE_KEY`
+- `WIREGUARD_ADMIN_SERVER_PUBLIC_KEY`
+- `WIREGUARD_ADMIN_CLIENT_PRIVATE_KEY`
+- `WIREGUARD_ADMIN_CLIENT_PUBLIC_KEY`
+
+WireGuard key generation:
+
+- Run `make key-generate` to generate and write stable key env lines into `.env`.
+- If keys already exist, the command asks before overwrite.
+- Optional print-only mode: `./scripts/generate-wireguard-keypair.sh --print`.
+- Non-interactive forced overwrite: `./scripts/generate-wireguard-keypair.sh --env-file .env --force`.
+- Run this once during initial setup; rerun only when intentionally rotating VPN keys.
 
 ## Phase Commands
 
@@ -48,3 +61,5 @@ Required `.env` values before `router-config`:
 - `scripts/run-phase.sh` auto-uses `.venv-ansible/bin/ansible-playbook` if available.
 - Local collection path `.ansible/collections` is used when present.
 - `generated/` is gitignored because render outputs can contain sensitive runtime data.
+- `router-config` exports generated admin client profile to `generated/wireguard/admin-vpn.conf`.
+- Admin WireGuard profile DNS is always set to `bind9` VM IP.

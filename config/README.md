@@ -27,6 +27,11 @@ RouterOS bootstrap note:
 - `routeros.external_vpn.iran_cidrs_apply_limit` controls temporary test-size reduction:
   - `0` = apply full CIDR file (default behavior)
   - `N > 0` = apply first `N` CIDRs only (fast testing)
+- `routeros.admin_vpn.*` controls admin WireGuard access, peer keys, and generated client profile location.
+- Admin WireGuard client DNS is fixed to the `bind9` VM IP (no admin-vpn DNS override setting).
+- Admin WireGuard endpoint host is fixed to `routeros.static_host_ip` and listen port is fixed to `51820`.
+- Default admin WireGuard addressing is `10.80.0.1/24` (router) and `10.80.0.2/32` (peer).
+- `routeros.admin_vpn.config_output_path` must stay under `generated/` and must be repository-relative.
 - Do not source filesystem paths from environment variables.
 
 Networking policy note:

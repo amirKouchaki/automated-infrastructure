@@ -2,6 +2,7 @@ locals {
   iran_address_list_name          = "iran-cidrs"
   managed_vlan_subnets_list_name  = "managed-vlan-subnets"
   private_address_space_list_name = "private-address-space"
+  admin_vpn_subnet_list_name      = "admin-vpn-subnet"
   http_destination_ports_csv      = join(",", [for port in var.http_destination_ports : tostring(port)])
 
   # Prevent accidental policy-routing of local/private destinations.

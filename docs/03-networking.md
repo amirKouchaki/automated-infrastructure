@@ -32,6 +32,15 @@
 - If `http_destination_ports` is empty, all TCP destination ports are marked.
 - Marked traffic uses routing table `external-vpn`; other traffic follows main routing (WAN default route).
 
+## Admin VPN Topology
+
+- WireGuard interface `admin-vpn` is configured on RouterOS for administrative access.
+- WireGuard endpoint is router static WAN IP (`routeros.static_host_ip`) on UDP `51820`.
+- Admin VPN peer is provisioned from fixed key material supplied in `.env` (no rotating keys on re-apply).
+- Admin VPN client DNS is fixed to `bind9` VM IP.
+- Admin VPN source subnet is explicitly excluded from external-vpn mangle marking.
+- Admin VPN forwarding is allowed to managed internal networks for full reachability.
+
 ## VLAN/Subnet Model
 
 - `k8s` tag `10` -> `192.168.10.0/24` gateway `192.168.10.1`
