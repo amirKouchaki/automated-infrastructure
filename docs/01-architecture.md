@@ -31,4 +31,4 @@ Each Terraform phase is an isolated state root:
 
 ## Current Scope
 
-Baseline includes provisioning, minimal safe router policy, inventory generation, and Ansible scaffolding.
+Baseline includes provisioning, RouterOS VLAN/firewall policy, selective L2TP HTTP policy-routing for non-Iran destinations, inventory generation, and Ansible scaffolding.

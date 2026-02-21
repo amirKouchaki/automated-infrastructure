@@ -86,7 +86,9 @@ variable "wan_gateway" {
 }
 
 variable "router_initial_host_ip" {
-  type = string
+  type     = string
+  default  = null
+  nullable = true
 }
 
 variable "router_static_host_ip" {

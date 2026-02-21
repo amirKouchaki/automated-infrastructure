@@ -1,11 +1,12 @@
 resource "routeros_interface_ethernet" "wan" {
-  numbers = "0"
-  name    = var.wan_interface_name
+  # RouterOS provider identifies physical NICs by immutable factory/default names.
+  factory_name = "ether1"
+  name         = var.wan_interface_name
 }
 
 resource "routeros_interface_ethernet" "lan" {
-  numbers = "1"
-  name    = var.lan_interface_name
+  factory_name = "ether2"
+  name         = var.lan_interface_name
 }
 
 resource "routeros_interface_bridge" "lan" {
@@ -20,9 +21,32 @@ resource "routeros_interface_bridge_port" "lan_port" {
 resource "routeros_interface_vlan" "vlans" {
   for_each = var.vlan_definitions
 
+  # Use human-readable segment names directly (for example: "internal-ingress").
   name      = each.value.interface_name
   interface = routeros_interface_bridge.lan.name
   vlan_id   = each.value.tag
+}
+
+resource "routeros_interface_list" "managed_vlan_segments" {
+  name    = "managed-vlan-segments"
+  comment = "All managed VLAN interfaces for segment policy rules"
+}
+
+resource "routeros_interface_list_member" "managed_vlan_segments" {
+  for_each  = var.vlan_definitions
+  interface = routeros_interface_vlan.vlans[each.key].name
+  list      = routeros_interface_list.managed_vlan_segments.name
+}
+
+resource "routeros_interface_list" "internet_enabled_segments" {
+  name    = "internet-enabled-segments"
+  comment = "VLAN segments explicitly allowed to access internet egress"
+}
+
+resource "routeros_interface_list_member" "internet_enabled_segments" {
+  for_each  = toset(var.internet_enabled_vlans)
+  interface = routeros_interface_vlan.vlans[each.value].name
+  list      = routeros_interface_list.internet_enabled_segments.name
 }
 
 resource "routeros_ip_address" "vlan_gateways" {

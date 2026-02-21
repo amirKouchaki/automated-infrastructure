@@ -28,8 +28,7 @@ resource "proxmox_vm_qemu" "linux_vm" {
   automatic_reboot = true
 
   os_type = "cloud-init"
-
-  cicustom   = "vendor=local:snippets/qemu-guest-agent.yml"
+  
   ciupgrade  = true
   nameserver = join(",", var.dns_servers)
   ipconfig0  = "ip=${var.ip},gw=${var.gateway},ip6=dhcp"

@@ -12,3 +12,12 @@ networking:
     internal-ingress: 70
   subnet_rule: 192.168.<tag>.0/24
   gateway_rule: 192.168.<tag>.1
+  # VLANs permitted to reach internet egress.
+  internet_enabled_vlans:
+    - dmz
+    - k8s
+    - infra
+    - media
+    - standalone-apps
+    - storage
+    - internal-ingress

@@ -13,6 +13,7 @@ Canonical platform documents are the numbered files in `docs/`:
 - `06-firewall-matrix.md`
 - `07-idempotency-rules.md`
 - `08-conventions.md`
+- `09-operator-workflow.md`
 
 ## Contract Rule
 
@@ -42,3 +43,4 @@ Each component README must include:
 ## Generated Artifact Policy
 
 Files under `generated/` are output artifacts. They are rebuildable from `config/*.yaml` + `.env` via scripts and must not be edited manually.
+Generated files are gitignored because they may include sensitive runtime values.

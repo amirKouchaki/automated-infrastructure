@@ -171,6 +171,20 @@ def _ensure_non_empty_string(value: Any, field_name: str, issues: ValidationIssu
     return value
 
 
+def _ensure_optional_non_empty_string(
+    value: Any, field_name: str, issues: ValidationIssues
+) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        issues.errors.append(f"{field_name} must be a string when provided")
+        return None
+    value = value.strip()
+    if value == "":
+        return None
+    return value
+
+
 def _ensure_bool(value: Any, field_name: str, issues: ValidationIssues) -> bool | None:
     if value is None:
         return None
@@ -194,6 +208,69 @@ def _ensure_string_list(value: Any, field_name: str, issues: ValidationIssues) -
             continue
         out.append(item)
     return out
+
+
+def _ensure_int_list(value: Any, field_name: str, issues: ValidationIssues) -> List[int]:
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        issues.errors.append(f"{field_name} must be a list")
+        return []
+
+    out: List[int] = []
+    for idx, item in enumerate(value):
+        if isinstance(item, bool) or not isinstance(item, int):
+            issues.errors.append(f"{field_name}[{idx}] must be an integer")
+            continue
+        out.append(item)
+    return out
+
+
+def _load_ip_ranges_file(path_value: str, field_name: str, issues: ValidationIssues) -> Tuple[str, List[str]]:
+    repo_root = Path(__file__).resolve().parents[1]
+    raw_path = Path(path_value).expanduser()
+    if raw_path.is_absolute():
+        issues.errors.append(
+            f"{field_name} must be repository-relative; absolute paths are not allowed"
+        )
+        return str(raw_path), []
+
+    path = (repo_root / raw_path).resolve()
+    try:
+        path.relative_to(repo_root)
+    except ValueError:
+        issues.errors.append(
+            f"{field_name} must stay inside repository root; got: {raw_path}"
+        )
+        return str(raw_path), []
+
+    if not path.exists():
+        issues.errors.append(f"{field_name} not found: {path}")
+        return str(path), []
+
+    cidrs: List[str] = []
+    seen: Set[str] = set()
+    for line_number, line in enumerate(path.read_text().splitlines(), start=1):
+        entry = line.strip()
+        if not entry or entry.startswith("#"):
+            continue
+        try:
+            if "/" in entry:
+                normalized = str(ipaddress.ip_network(entry, strict=False))
+            else:
+                normalized = str(ipaddress.ip_address(entry))
+        except ValueError:
+            issues.errors.append(f"{field_name} invalid entry at line {line_number}: {entry}")
+            continue
+        if normalized in seen:
+            continue
+        seen.add(normalized)
+        cidrs.append(normalized)
+
+    if not cidrs:
+        issues.errors.append(f"{field_name} must contain at least one IPv4 range or address")
+
+    return str(path), cidrs
 
 
 def _slug_group_name(raw: str) -> str:
@@ -300,6 +377,12 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         issues.errors.append("networking.vlan_tags must be an object")
         vlan_tags = {}
 
+    internet_enabled_vlans = _ensure_string_list(
+        _get(config, ["networking", "internet_enabled_vlans"], issues),
+        "networking.internet_enabled_vlans",
+        issues,
+    )
+
     for vlan_name in REQUIRED_VLANS:
         if vlan_name not in vlan_tags:
             issues.missing_fields.append(f"networking.vlan_tags.{vlan_name}")
@@ -319,6 +402,18 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                     f"CIDR overlap detected: {name_a} {net_a} overlaps {name_b} {net_b}"
                 )
 
+    if not internet_enabled_vlans:
+        issues.errors.append("networking.internet_enabled_vlans must include at least one VLAN name")
+    else:
+        invalid_egress_vlans = sorted(
+            {name for name in internet_enabled_vlans if name not in vlan_tags}
+        )
+        if invalid_egress_vlans:
+            issues.errors.append(
+                "networking.internet_enabled_vlans contains unknown VLAN names: "
+                + ", ".join(invalid_egress_vlans)
+            )
+
     routeros = _get(config, ["routeros"], issues) or {}
     for field in [
         "vm_name",
@@ -327,15 +422,15 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         "memory",
         "disk_storage",
         "disk_size",
-        "initial_host_ip",
         "static_host_ip",
+        "provider_scheme",
+        "provider_port",
         "wan_static_cidr",
         "wan_gateway",
         "wan_interface_name",
         "lan_interface_name",
         "lan_bridge_name",
         "username",
-        "password_env",
         "insecure",
     ]:
         _get(config, ["routeros", field], issues)
@@ -350,8 +445,17 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         issues.errors.append("routeros.memory must be > 0")
     _ensure_non_empty_string(routeros.get("disk_storage"), "routeros.disk_storage", issues)
     _ensure_non_empty_string(routeros.get("disk_size"), "routeros.disk_size", issues)
-    _ensure_non_empty_string(routeros.get("initial_host_ip"), "routeros.initial_host_ip", issues)
+    initial_host_ip = _ensure_optional_non_empty_string(
+        routeros.get("initial_host_ip"), "routeros.initial_host_ip", issues
+    )
     static_host_ip = _ensure_non_empty_string(routeros.get("static_host_ip"), "routeros.static_host_ip", issues)
+    provider_scheme = _ensure_non_empty_string(
+        routeros.get("provider_scheme"), "routeros.provider_scheme", issues
+    )
+    if provider_scheme:
+        provider_scheme = provider_scheme.lower()
+        routeros["provider_scheme"] = provider_scheme
+    provider_port = _ensure_int(routeros.get("provider_port"), "routeros.provider_port", issues)
     wan_static_cidr = _ensure_non_empty_string(routeros.get("wan_static_cidr"), "routeros.wan_static_cidr", issues)
     _ensure_non_empty_string(routeros.get("wan_gateway"), "routeros.wan_gateway", issues)
     _ensure_non_empty_string(routeros.get("wan_interface_name"), "routeros.wan_interface_name", issues)
@@ -360,11 +464,103 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
     _ensure_non_empty_string(routeros.get("username"), "routeros.username", issues)
     _ensure_bool(routeros.get("insecure"), "routeros.insecure", issues)
 
-    routeros_password_env = _ensure_non_empty_string(routeros.get("password_env"), "routeros.password_env", issues)
-    if routeros_password_env and (
-        routeros_password_env not in env_values or str(env_values.get(routeros_password_env, "")).strip() == ""
-    ):
-        issues.missing_env_vars.append(routeros_password_env)
+    if provider_scheme and provider_scheme not in ("http", "https"):
+        issues.errors.append("routeros.provider_scheme must be one of: http, https")
+    if isinstance(provider_port, int) and not (1 <= provider_port <= 65535):
+        issues.errors.append("routeros.provider_port must be in range 1..65535")
+
+    routeros_password_env = routeros.get("password_env")
+    if routeros_password_env is not None:
+        routeros_password_env = _ensure_non_empty_string(
+            routeros_password_env, "routeros.password_env", issues
+        )
+        if routeros_password_env and (
+            routeros_password_env not in env_values
+            or str(env_values.get(routeros_password_env, "")).strip() == ""
+        ):
+            issues.missing_env_vars.append(routeros_password_env)
+
+    external_vpn_cfg = _get(config, ["routeros", "external_vpn"], issues) or {}
+    for field in [
+        "interface_name",
+        "routing_table",
+        "l2tp_server",
+        "l2tp_user",
+        "l2tp_password",
+        "l2tp_shared_secret",
+        "iran_cidrs_file",
+        "http_destination_ports",
+    ]:
+        _get(config, ["routeros", "external_vpn", field], issues)
+
+    external_vpn_interface_name = _ensure_non_empty_string(
+        external_vpn_cfg.get("interface_name"),
+        "routeros.external_vpn.interface_name",
+        issues,
+    )
+    external_vpn_routing_table = _ensure_non_empty_string(
+        external_vpn_cfg.get("routing_table"),
+        "routeros.external_vpn.routing_table",
+        issues,
+    )
+    external_vpn_server = _ensure_non_empty_string(
+        external_vpn_cfg.get("l2tp_server"),
+        "routeros.external_vpn.l2tp_server",
+        issues,
+    )
+    external_vpn_user = _ensure_non_empty_string(
+        external_vpn_cfg.get("l2tp_user"),
+        "routeros.external_vpn.l2tp_user",
+        issues,
+    )
+    external_vpn_password = _ensure_non_empty_string(
+        external_vpn_cfg.get("l2tp_password"),
+        "routeros.external_vpn.l2tp_password",
+        issues,
+    )
+    external_vpn_shared_secret = _ensure_non_empty_string(
+        external_vpn_cfg.get("l2tp_shared_secret"),
+        "routeros.external_vpn.l2tp_shared_secret",
+        issues,
+    )
+    iran_cidrs_file = _ensure_non_empty_string(
+        external_vpn_cfg.get("iran_cidrs_file"),
+        "routeros.external_vpn.iran_cidrs_file",
+        issues,
+    )
+    iran_cidrs_apply_limit = _ensure_int(
+        external_vpn_cfg.get("iran_cidrs_apply_limit"),
+        "routeros.external_vpn.iran_cidrs_apply_limit",
+        issues,
+    )
+    http_destination_ports = _ensure_int_list(
+        external_vpn_cfg.get("http_destination_ports"),
+        "routeros.external_vpn.http_destination_ports",
+        issues,
+    )
+
+    if http_destination_ports:
+        for idx, port in enumerate(http_destination_ports):
+            if port < 1 or port > 65535:
+                issues.errors.append(
+                    f"routeros.external_vpn.http_destination_ports[{idx}] must be in range 1..65535"
+                )
+
+    iran_cidrs_file_resolved = ""
+    iran_cidrs: List[str] = []
+    if iran_cidrs_file:
+        iran_cidrs_file_resolved, iran_cidrs = _load_ip_ranges_file(
+            iran_cidrs_file,
+            "routeros.external_vpn.iran_cidrs_file",
+            issues,
+        )
+        if iran_cidrs_apply_limit is not None:
+            if iran_cidrs_apply_limit < 0:
+                issues.errors.append(
+                    "routeros.external_vpn.iran_cidrs_apply_limit must be >= 0"
+                )
+            elif iran_cidrs_apply_limit > 0:
+                iran_cidrs = iran_cidrs[:iran_cidrs_apply_limit]
 
     if static_host_ip and wan_static_cidr:
         try:
@@ -379,6 +575,36 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                 issues.errors.append(
                     "routeros.static_host_ip must match host part of routeros.wan_static_cidr"
                 )
+
+    if initial_host_ip:
+        try:
+            initial_ip = ipaddress.ip_address(initial_host_ip)
+        except ValueError:
+            issues.errors.append("routeros.initial_host_ip must be valid IPv4 when provided")
+        else:
+            if initial_ip.version != 4:
+                issues.errors.append("routeros.initial_host_ip must be IPv4 when provided")
+
+    routeros["initial_host_ip"] = initial_host_ip
+    if external_vpn_interface_name:
+        external_vpn_cfg["interface_name"] = external_vpn_interface_name
+    if external_vpn_routing_table:
+        external_vpn_cfg["routing_table"] = external_vpn_routing_table
+    if external_vpn_server:
+        external_vpn_cfg["l2tp_server"] = external_vpn_server
+    if external_vpn_user:
+        external_vpn_cfg["l2tp_user"] = external_vpn_user
+    if external_vpn_password:
+        external_vpn_cfg["l2tp_password"] = external_vpn_password
+    if external_vpn_shared_secret:
+        external_vpn_cfg["l2tp_shared_secret"] = external_vpn_shared_secret
+    external_vpn_cfg["iran_cidrs_file"] = iran_cidrs_file_resolved
+    external_vpn_cfg["iran_cidrs_apply_limit"] = (
+        0 if iran_cidrs_apply_limit is None else iran_cidrs_apply_limit
+    )
+    external_vpn_cfg["iran_cidrs"] = iran_cidrs
+    external_vpn_cfg["http_destination_ports"] = http_destination_ports
+    routeros["external_vpn"] = external_vpn_cfg
 
     vmid_cfg = _get(config, ["vmid"], issues) or {}
     starting_vm_id = _ensure_int(_get(config, ["vmid", "starting_vm_id"], issues), "vmid.starting_vm_id", issues)
@@ -589,6 +815,7 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         "networking": {
             "bridges": bridges,
             "vlan_tags": vlan_tags,
+            "internet_enabled_vlans": internet_enabled_vlans,
             "vlans": [
                 {
                     "name": vlan_name,
@@ -597,7 +824,8 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                     "subnet": f"192.168.{vlan_tags[vlan_name]}.0/24",
                     "gateway": f"192.168.{vlan_tags[vlan_name]}.1",
                     "gateway_cidr": f"192.168.{vlan_tags[vlan_name]}.1/24",
-                    "interface_name": f"vlan{vlan_tags[vlan_name]}-{_slug_group_name(vlan_name)}",
+                    # RouterOS VLAN interface names are the exact segment names.
+                    "interface_name": vlan_name,
                 }
                 for vlan_name in sorted(vlan_tags.keys(), key=lambda key: vlan_tags[key])
             ],

@@ -3,7 +3,19 @@ set -euo pipefail
 
 usage() {
   cat <<USAGE
-Usage: ./scripts/run-phase.sh render|tf01|tf02|tf03|tf04|tf05|ansible-bootstrap|ansible-core|ansible-proxies
+Usage: ./scripts/run-phase.sh <phase>
+
+Terraform phases:
+  router-vm | router-config | core-vms | segmented-vms | nexus-config
+
+Ansible phases:
+  bootstrap-hosts | core-services | proxy-services
+
+Utility:
+  render
+
+Legacy aliases (still supported):
+  tf01 tf02 tf03 tf04 tf05 ansible-bootstrap ansible-core ansible-proxies
 USAGE
 }
 
@@ -34,8 +46,22 @@ prepare_terraform_env() {
   export TF_VAR_proxmox_api_token_secret="${PROXMOX_API_TOKEN_SECRET}"
 
   if [[ "${phase_dir}" == "terraform/02-router-config" ]]; then
-    : "${ROUTEROS_PASSWORD:?Missing ROUTEROS_PASSWORD in .env or shell env}"
-    export TF_VAR_routeros_password="${ROUTEROS_PASSWORD}"
+    # Password is optional. Empty value is valid for initial/default RouterOS setups.
+    export TF_VAR_routeros_password="${ROUTEROS_PASSWORD-}"
+
+    local use_initial_host="${ROUTEROS_USE_INITIAL_HOST_FOR_BOOTSTRAP:-false}"
+    use_initial_host="$(printf '%s' "${use_initial_host}" | tr '[:upper:]' '[:lower:]')"
+    case "${use_initial_host}" in
+      1|true|yes|y)
+        : "${ROUTEROS_INITIAL_HOST_IP:?Missing ROUTEROS_INITIAL_HOST_IP in .env or shell env when ROUTEROS_USE_INITIAL_HOST_FOR_BOOTSTRAP=true}"
+        export TF_VAR_use_initial_host_for_bootstrap="true"
+        export TF_VAR_routeros_initial_host="${ROUTEROS_INITIAL_HOST_IP}"
+        ;;
+      *)
+        export TF_VAR_use_initial_host_for_bootstrap="false"
+        unset TF_VAR_routeros_initial_host || true
+        ;;
+    esac
   fi
 
   if [[ "${phase_dir}" == "terraform/03-core-vms" || "${phase_dir}" == "terraform/04-segmented-vms" ]]; then
@@ -60,7 +86,17 @@ terraform_apply() {
 
 ansible_run() {
   local playbook="$1"
-  ansible-playbook \
+  local ansible_playbook_bin="${ANSIBLE_PLAYBOOK_BIN:-ansible-playbook}"
+
+  if [[ -x "${repo_root}/.venv-ansible/bin/ansible-playbook" ]]; then
+    ansible_playbook_bin="${repo_root}/.venv-ansible/bin/ansible-playbook"
+  fi
+
+  if [[ -d "${repo_root}/.ansible/collections" ]]; then
+    export ANSIBLE_COLLECTIONS_PATH="${repo_root}/.ansible/collections"
+  fi
+
+  "${ansible_playbook_bin}" \
     -i "${repo_root}/generated/ansible/inventory.yml" \
     -e "@${repo_root}/generated/ansible/group_vars_all.yml" \
     "${repo_root}/${playbook}"
@@ -70,35 +106,35 @@ case "$phase" in
   render)
     python3 "${repo_root}/scripts/render-config.py"
     ;;
-  tf01)
+  router-vm|tf01)
     ensure_generated
     terraform_apply "terraform/01-router" "generated/terraform/01-router.auto.tfvars.json"
     ;;
-  tf02)
+  router-config|tf02)
     ensure_generated
     terraform_apply "terraform/02-router-config" "generated/terraform/02-router-config.auto.tfvars.json"
     ;;
-  tf03)
+  core-vms|tf03)
     ensure_generated
     terraform_apply "terraform/03-core-vms" "generated/terraform/03-core-vms.auto.tfvars.json"
     ;;
-  tf04)
+  segmented-vms|tf04)
     ensure_generated
     terraform_apply "terraform/04-segmented-vms" "generated/terraform/04-segmented-vms.auto.tfvars.json"
     ;;
-  tf05)
+  nexus-config|tf05)
     ensure_generated
     terraform_apply "terraform/05-nexus-config" "generated/terraform/05-nexus-config.auto.tfvars.json"
     ;;
-  ansible-bootstrap)
+  bootstrap-hosts|ansible-bootstrap)
     ensure_generated
     ansible_run "ansible/playbooks/01-bootstrap.yml"
     ;;
-  ansible-core)
+  core-services|ansible-core)
     ensure_generated
     ansible_run "ansible/playbooks/02-core-services.yml"
     ;;
-  ansible-proxies)
+  proxy-services|ansible-proxies)
     ensure_generated
     ansible_run "ansible/playbooks/03-reverse-proxies.yml"
     ;;

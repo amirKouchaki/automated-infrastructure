@@ -3,15 +3,33 @@ routeros:
   description: RouterOS CHR VM
   cpu: 1
   memory: 512
-  disk_storage: local-lvm
+  disk_storage: vm-drives
   disk_size: 256M
-  initial_host_ip: ${ROUTEROS_INITIAL_HOST_IP:-192.168.1.9}
+  initial_host_ip: ${ROUTEROS_INITIAL_HOST_IP:-null}
   static_host_ip: ${ROUTEROS_STATIC_HOST_IP:-192.168.1.202}
+  provider_scheme: ${ROUTEROS_PROVIDER_SCHEME:-https}
+  provider_port: ${ROUTEROS_PROVIDER_PORT:-443}
   wan_static_cidr: ${ROUTEROS_WAN_STATIC_CIDR:-192.168.1.202/24}
   wan_gateway: ${ROUTEROS_WAN_GATEWAY:-192.168.1.1}
   wan_interface_name: WAN
   lan_interface_name: LAN
   lan_bridge_name: bridge-lan
   username: ${ROUTEROS_USERNAME:-admin}
-  password_env: ROUTEROS_PASSWORD
+  password_env: null
   insecure: true
+  external_vpn:
+    interface_name: external-vpn
+    routing_table: external-vpn
+    l2tp_server: "${L2TP_SERVER}"
+    l2tp_user: "${L2TP_USER}"
+    l2tp_password: "${L2TP_PASSWORD}"
+    l2tp_shared_secret: "${L2TP_SHARED_SECRET}"
+    # Source of Iran ranges used for selective routing exclusion.
+    # Must be repository-relative (absolute paths are blocked by validation).
+    iran_cidrs_file: terraform/02-router-config/iran_ips.txt
+    # Temporary test acceleration: apply only first N Iran entries.
+    # Set to 0 to apply the full file (production/default behavior).
+    iran_cidrs_apply_limit: 100
+    # TCP destination ports to policy-route via external-vpn.
+    # Empty list means all TCP destination ports.
+    http_destination_ports: []

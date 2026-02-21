@@ -21,6 +21,18 @@
 - Ansible roles: `ansible/roles/<role>`
 - Service compose path convention: `/opt/<service>/docker-compose.yml` and `/opt/<service>/_data`
 
+## Networking Naming
+
+- RouterOS VLAN interfaces use exact VLAN names (`dmz`, `internal-ingress`, etc.).
+- Inter-VLAN allow-list objects use `src_vlan_name` and `dst_vlan_name`.
+- Internet egress allow-list uses `networking.internet_enabled_vlans`.
+
+## Path Rules
+
+- Never pass absolute filesystem paths via environment variables.
+- Path inputs in config must be repository-relative.
+- Path validation rejects absolute paths and repo-escape patterns.
+
 ## VM Phase Selection
 
 - VM definitions include `is_core` boolean in `config/vms.yaml`.

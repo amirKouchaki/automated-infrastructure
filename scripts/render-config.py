@@ -133,7 +133,7 @@ def main() -> int:
         **build_proxmox_auth_vars(proxmox),
     }
 
-    tf01 = {
+    router_vm_tfvars = {
         **common_proxmox,
         "target_node": defaults["target_node"],
         "chr_template": defaults["chr_template"],
@@ -152,7 +152,7 @@ def main() -> int:
     }
 
     vlan_defs = {
-        vlan["group"]: {
+        vlan["name"]: {
             "name": vlan["name"],
             "tag": vlan["tag"],
             "subnet": vlan["subnet"],
@@ -163,11 +163,22 @@ def main() -> int:
         for vlan in networking["vlans"]
     }
 
-    tf02 = {
+    router_config_tfvars = {
         "routeros_host": routeros["static_host_ip"],
         "routeros_initial_host": routeros["initial_host_ip"],
+        "routeros_scheme": routeros["provider_scheme"],
+        "routeros_port": routeros["provider_port"],
         "routeros_username": routeros["username"],
         "routeros_insecure": routeros["insecure"],
+        "internet_enabled_vlans": networking["internet_enabled_vlans"],
+        "external_vpn_interface_name": routeros["external_vpn"]["interface_name"],
+        "vpn_routing_table_name": routeros["external_vpn"]["routing_table"],
+        "l2tp_server": routeros["external_vpn"]["l2tp_server"],
+        "l2tp_user": routeros["external_vpn"]["l2tp_user"],
+        "l2tp_password": routeros["external_vpn"]["l2tp_password"],
+        "l2tp_shared_secret": routeros["external_vpn"]["l2tp_shared_secret"],
+        "iran_cidrs": routeros["external_vpn"]["iran_cidrs"],
+        "http_destination_ports": routeros["external_vpn"]["http_destination_ports"],
         "wan_interface_name": routeros["wan_interface_name"],
         "lan_interface_name": routeros["lan_interface_name"],
         "lan_bridge_name": routeros["lan_bridge_name"],
@@ -191,27 +202,27 @@ def main() -> int:
         "domain": normalized["domain"],
     }
 
-    tf03 = {
+    core_vms_tfvars = {
         **vm_base,
         "vms": normalized["core_vms"],
     }
 
-    tf04 = {
+    segmented_vms_tfvars = {
         **vm_base,
         "vms": normalized["segmented_vms"],
     }
 
-    tf05 = {
+    nexus_config_tfvars = {
         "nexus_enabled": False,
         "domain": normalized["domain"],
         "registry_fqdn": f"registry.{normalized['domain']}",
     }
 
-    write_json(repo_root / "generated/terraform/01-router.auto.tfvars.json", tf01)
-    write_json(repo_root / "generated/terraform/02-router-config.auto.tfvars.json", tf02)
-    write_json(repo_root / "generated/terraform/03-core-vms.auto.tfvars.json", tf03)
-    write_json(repo_root / "generated/terraform/04-segmented-vms.auto.tfvars.json", tf04)
-    write_json(repo_root / "generated/terraform/05-nexus-config.auto.tfvars.json", tf05)
+    write_json(repo_root / "generated/terraform/01-router.auto.tfvars.json", router_vm_tfvars)
+    write_json(repo_root / "generated/terraform/02-router-config.auto.tfvars.json", router_config_tfvars)
+    write_json(repo_root / "generated/terraform/03-core-vms.auto.tfvars.json", core_vms_tfvars)
+    write_json(repo_root / "generated/terraform/04-segmented-vms.auto.tfvars.json", segmented_vms_tfvars)
+    write_json(repo_root / "generated/terraform/05-nexus-config.auto.tfvars.json", nexus_config_tfvars)
 
     inventory = build_inventory(normalized)
     write_yaml(repo_root / "generated/ansible/inventory.yml", inventory)

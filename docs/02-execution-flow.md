@@ -4,20 +4,45 @@
 
 1. Copy `.env.example` to `.env` and update values.
 2. Update `config/*.yaml` categorized configuration files.
-3. Run render pipeline: `./scripts/run-phase.sh render`.
-4. Apply Terraform phases in strict order:
-   - `tf01`
-   - `tf02`
-   - `tf03`
-   - `tf04`
-   - `tf05`
-5. Run Ansible playbooks:
-   - `ansible-bootstrap`
-   - `ansible-core`
-   - `ansible-proxies`
+3. Run setup: `make setup`.
+4. Validate config: `make validate`.
+5. Run render pipeline: `make render`.
+6. Apply Terraform stage 1 only: `make infra-stage1`.
+7. Perform manual router bootstrap checkpoint.
+8. Apply Terraform stage 2: `make infra-stage2`.
+9. Run Ansible playbooks in strict order: `make ansible`.
+
+## Phase Targets and Meaning
+
+Terraform targets:
+
+- `make router-vm`: Phase 01, creates RouterOS VM in Proxmox.
+- `make router-config`: Phase 02, configures RouterOS interfaces, bridge, VLAN gateways, NAT, and baseline firewall.
+- `make core-vms`: Phase 03, creates Linux VMs where `is_core: true`.
+- `make segmented-vms`: Phase 04, creates Linux VMs where `is_core: false`.
+- `make nexus-config`: Phase 05, Nexus provider/config scaffold only.
+- `make infra-stage1`: runs only phase 01.
+- `make infra-stage2`: runs phases 02-05.
+- `make infra`: compatibility target that runs stage1 and prints manual checkpoint instructions.
+
+Ansible targets:
+
+- `make bootstrap-hosts`: runs `ansible/playbooks/01-bootstrap.yml`.
+- `make core-services`: runs `ansible/playbooks/02-core-services.yml`.
+- `make proxy-services`: runs `ansible/playbooks/03-reverse-proxies.yml`.
 
 ## Notes
 
-- `tf02` can target `routeros_static_host_ip` (default) or initial IP override during first-time bootstrap.
+- `router-config` can target `routeros_static_host_ip` (default) or initial IP override during first-time bootstrap.
+- RouterOS provider transport defaults to `https:443`; override with `ROUTEROS_PROVIDER_SCHEME` and `ROUTEROS_PROVIDER_PORT` if your REST service is exposed differently.
+- `router-config` now requires L2TP env values for policy routing: `L2TP_SERVER`, `L2TP_USER`, `L2TP_PASSWORD`, `L2TP_SHARED_SECRET`.
+- For first-time router bootstrap, discover DHCP IP manually and set:
+  - `ROUTEROS_INITIAL_HOST_IP=<discovered-ip>`
+  - `ROUTEROS_USE_INITIAL_HOST_FOR_BOOTSTRAP=true`
+- Manual checkpoint is mandatory between `router-vm` and `router-config`.
+- After static IP is configured, set `ROUTEROS_USE_INITIAL_HOST_FOR_BOOTSTRAP=false`.
 - Generated inventory is the authoritative Ansible inventory input.
-- VM phase routing is automatic: `is_core: true` goes to `tf03`, `is_core: false` goes to `tf04`.
+- VM phase routing is automatic: `is_core: true` goes to `core-vms`, `is_core: false` goes to `segmented-vms`.
+- Use the descriptive Makefile targets (`make router-vm`, `make core-services`, etc.) as the primary execution interface.
+- Legacy aliases (`tf01..tf05`, `ansible-bootstrap/core/proxies`) are compatibility-only.
+- Generated artifacts are gitignored and must be rebuilt, not committed.

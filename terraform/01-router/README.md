@@ -24,7 +24,8 @@
 ## Outputs
 
 - Router VMID
-- Known initial and static router host IP values
+- Static router host IP input value
+- Optional initial host IP override value (manual discovery for first bootstrap)
 
 ## Idempotency Notes
 

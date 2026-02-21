@@ -11,8 +11,8 @@ defaults:
     - 8.8.8.8
   docker_base_dir: /opt
   data_dir_suffix: _data
-  efi_storage: ${PROXMOX_EFI_STORAGE:-local-lvm}
-  cloudinit_storage: ${PROXMOX_CLOUDINIT_STORAGE:-local-lvm}
+  efi_storage: ${PROXMOX_EFI_STORAGE:-vm-drives}
+  cloudinit_storage: ${PROXMOX_CLOUDINIT_STORAGE:-vm-drives}
   disks:
     local_lvm:
       storage_pool: local-lvm
