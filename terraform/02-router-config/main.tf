@@ -10,12 +10,17 @@ resource "routeros_interface_ethernet" "lan" {
 }
 
 resource "routeros_interface_bridge" "lan" {
-  name = var.lan_bridge_name
+  name              = var.lan_bridge_name
+  vlan_filtering    = true
+  ingress_filtering = true
+  frame_types       = "admit-only-vlan-tagged"
 }
 
 resource "routeros_interface_bridge_port" "lan_port" {
-  bridge    = routeros_interface_bridge.lan.name
-  interface = routeros_interface_ethernet.lan.name
+  bridge            = routeros_interface_bridge.lan.name
+  interface         = routeros_interface_ethernet.lan.name
+  ingress_filtering = true
+  frame_types       = "admit-only-vlan-tagged"
 }
 
 resource "routeros_interface_vlan" "vlans" {
@@ -27,15 +32,17 @@ resource "routeros_interface_vlan" "vlans" {
   vlan_id   = each.value.tag
 }
 
-resource "routeros_interface_list" "managed_vlan_segments" {
-  name    = "managed-vlan-segments"
-  comment = "All managed VLAN interfaces for segment policy rules"
-}
+# Register VLAN membership on LAN trunk and bridge CPU port.
+# Tagged traffic is expected from Proxmox (vmbr1 VLAN-aware trunk).
+resource "routeros_interface_bridge_vlan" "managed_vlans" {
+  for_each = var.vlan_definitions
 
-resource "routeros_interface_list_member" "managed_vlan_segments" {
-  for_each  = var.vlan_definitions
-  interface = routeros_interface_vlan.vlans[each.key].name
-  list      = routeros_interface_list.managed_vlan_segments.name
+  bridge   = routeros_interface_bridge.lan.name
+  vlan_ids = [tostring(each.value.tag)]
+  tagged = [
+    routeros_interface_bridge.lan.name,
+    routeros_interface_ethernet.lan.name,
+  ]
 }
 
 resource "routeros_interface_list" "internet_enabled_segments" {

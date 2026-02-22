@@ -4,15 +4,16 @@
 
 - Configure RouterOS interface names (WAN/LAN).
 - Build LAN bridge and attach LAN interface.
+- Enable bridge VLAN filtering and enforce tagged-only ingress on LAN trunk.
 - Create VLAN interfaces (named exactly by VLAN name, e.g. `internal-ingress`) and assign gateway IPs.
 - Apply static WAN IP baseline.
 - Enforce internet egress only for configured `internet_enabled_vlans`.
+- Keep `forward` chain deny-by-default with explicit allow rules only (including optional inter-VLAN allow-list).
 - Create L2TP client `external-vpn` for policy-routed traffic.
 - Create admin WireGuard interface + peer for full internal admin access.
 - Load Iran CIDRs into RouterOS address lists and exclude them from VPN policy routing.
 - Exclude admin WireGuard source subnet from external-vpn policy routing.
-- Policy-route configured TCP destination ports (`http_destination_ports`) from internet-enabled VLANs to non-Iran, non-private destinations through `external-vpn`.
-- If `http_destination_ports` is empty (default), all TCP destination ports are policy-routed.
+- Policy-route non-Iran, non-private destination traffic from internet-enabled VLANs through `external-vpn` (protocol-agnostic).
 - Render deterministic admin WireGuard client profile from Terraform template output.
 - Apply deterministic NAT + firewall ordering with descriptive, consistent rule comments.
 
@@ -43,10 +44,7 @@
 - Default admin WireGuard addressing is `10.80.0.1/24` (router) and `10.80.0.2/32` (peer)
 - `bind9` VM IP is used as the WireGuard client DNS server (fixed behavior)
 - Iran CIDR list (`iran_cidrs`) generated from configured source file
-- Optional Iran CIDR test limiter (`routeros.external_vpn.iran_cidrs_apply_limit` in config):
-  - `0` uses full list
-  - `N > 0` uses first `N` entries for faster applies
-- TCP destination ports (`http_destination_ports`) used for policy routing match
+- `http_destination_ports` remains in config for backward compatibility but is currently ignored by phase 02.
 - Optional inter-VLAN allow-list matrix keyed by VLAN names (`src_vlan_name`, `dst_vlan_name`)
 - Physical RouterOS NIC factory names are assumed to be `ether1` (WAN) and `ether2` (LAN)
 
@@ -65,6 +63,7 @@
 - Designed for convergent re-apply on stable RouterOS state.
 - Firewall filter ordering is explicitly enforced through `routeros_move_items`.
 - Mangle exclusions are ordered before route marking to avoid accidental packet marking.
+- Private/managed/Iran mangle exclusions are scoped to `internet-enabled-segments` sources so unrelated private-destination traffic does not affect policy-routing counters.
 
 ## Related Components
 

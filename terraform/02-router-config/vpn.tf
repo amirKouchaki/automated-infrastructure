@@ -47,41 +47,42 @@ resource "routeros_ip_firewall_mangle" "prerouting_exclude_admin_vpn_source" {
 
 # Exclude private destinations from VPN marking.
 resource "routeros_ip_firewall_mangle" "prerouting_exclude_private" {
-  chain            = "prerouting"
-  action           = "accept"
-  dst_address_list = local.private_address_space_list_name
-  place_before     = routeros_ip_firewall_mangle.prerouting_exclude_managed_vlans.id
-  comment          = "Exclude private destinations from external-vpn policy"
+  chain             = "prerouting"
+  action            = "accept"
+  in_interface_list = routeros_interface_list.internet_enabled_segments.name
+  dst_address_list  = local.private_address_space_list_name
+  place_before      = routeros_ip_firewall_mangle.prerouting_exclude_managed_vlans.id
+  comment           = "Exclude private destinations from external-vpn policy"
 }
 
 # Exclude managed inter-VLAN destinations from VPN marking.
 resource "routeros_ip_firewall_mangle" "prerouting_exclude_managed_vlans" {
-  chain            = "prerouting"
-  action           = "accept"
-  dst_address_list = local.managed_vlan_subnets_list_name
-  place_before     = routeros_ip_firewall_mangle.prerouting_exclude_iran.id
-  comment          = "Exclude managed VLAN destinations from external-vpn policy"
+  chain             = "prerouting"
+  action            = "accept"
+  in_interface_list = routeros_interface_list.internet_enabled_segments.name
+  dst_address_list  = local.managed_vlan_subnets_list_name
+  place_before      = routeros_ip_firewall_mangle.prerouting_exclude_iran.id
+  comment           = "Exclude managed VLAN destinations from external-vpn policy"
 }
 
 # Exclude Iran destinations from VPN marking.
 resource "routeros_ip_firewall_mangle" "prerouting_exclude_iran" {
-  chain            = "prerouting"
-  action           = "accept"
-  dst_address_list = local.iran_address_list_name
-  place_before     = routeros_ip_firewall_mangle.prerouting_mark_http_external_vpn.id
-  comment          = "Exclude Iran destinations from external-vpn policy"
+  chain             = "prerouting"
+  action            = "accept"
+  in_interface_list = routeros_interface_list.internet_enabled_segments.name
+  dst_address_list  = local.iran_address_list_name
+  place_before      = routeros_ip_firewall_mangle.prerouting_mark_non_iran_external_vpn.id
+  comment           = "Exclude Iran destinations from external-vpn policy"
 }
 
-# Mark eligible TCP egress from internet-enabled VLAN segments for VPN routing.
-resource "routeros_ip_firewall_mangle" "prerouting_mark_http_external_vpn" {
+# Mark eligible non-Iran egress from internet-enabled VLAN segments for VPN routing.
+resource "routeros_ip_firewall_mangle" "prerouting_mark_non_iran_external_vpn" {
   chain             = "prerouting"
   action            = "mark-routing"
   in_interface_list = routeros_interface_list.internet_enabled_segments.name
-  protocol          = "tcp"
-  dst_port          = length(var.http_destination_ports) == 0 ? null : local.http_destination_ports_csv
   new_routing_mark  = routeros_routing_table.external_vpn.name
   passthrough       = false
-  comment           = "Mark non-Iran TCP egress for routing via external-vpn"
+  comment           = "Mark non-Iran egress for routing via external-vpn"
 
   depends_on = [
     routeros_firewall_addr_list.admin_vpn_subnet,

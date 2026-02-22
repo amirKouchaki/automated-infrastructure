@@ -11,7 +11,7 @@
 
 - Admin VPN (WireGuard) is expected to provide full reachability.
 - Router firewall enforces segment-aware egress and default deny for unmatched forward traffic.
-- Non-Iran TCP policy-routing uses dedicated `external-vpn` table and explicit mangle exclusions to prevent unintended marking.
+- Non-Iran policy-routing uses dedicated `external-vpn` table and explicit mangle exclusions to prevent unintended marking.
 - Admin VPN traffic is explicitly excluded from external-vpn policy-routing marks.
 - Inter-VLAN allow matrix remains explicit and user-approved (not inferred).
 

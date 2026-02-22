@@ -19,7 +19,7 @@ This repository provides a phased, idempotent homelab automation workflow built 
 - Ansible roles are reusable; playbooks are thin orchestration layers.
 - Config is split by concern under `config/` (see `config/README.md`).
 - RouterOS egress policy is list-driven via `networking.internet_enabled_vlans`.
-- Non-Iran TCP egress is policy-routed through `external-vpn` L2TP using Iran CIDR exclusions.
+- Non-Iran egress is policy-routed through `external-vpn` L2TP using Iran CIDR exclusions.
 - Admin WireGuard VPN is provisioned in `router-config` for full internal segment access and is explicitly excluded from external-vpn policy routing.
 - Filesystem paths are config-owned and repository-relative; environment variables must not carry absolute paths.
 

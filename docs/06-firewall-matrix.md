@@ -5,11 +5,10 @@
 - Accept established/related traffic
 - Drop invalid traffic
 - Allow internet egress only from `internet_enabled_vlans`
-- Deny WAN egress from non-approved managed VLAN segments
-- Deny `external-vpn` egress from non-approved managed VLAN segments
+- Allow inter-VLAN traffic only when explicitly present in `inter_vlan_allow_matrix`
 - Allow WireGuard handshake on WAN for admin VPN
 - Allow admin-vpn ingress for router management and managed-network forwarding
-- Default drop forward chain
+- Default drop forward chain (enforces deny-by-default for non-allowed inter-VLAN and egress flows)
 - RouterOS rule comments are descriptive text without numeric/prefix tags.
 
 ## Policy Routing Baseline
@@ -21,9 +20,8 @@
   - private address space
   - managed VLAN subnets
   - Iran CIDR list
-- Iran CIDR apply size can be temporarily reduced with `routeros.external_vpn.iran_cidrs_apply_limit` for faster tests; set it back to `0` to restore full list behavior.
-- TCP destination ports in `http_destination_ports` are marked for `external-vpn` routing.
-- If `http_destination_ports` is empty, all TCP destination ports are marked.
+- Private/managed/Iran exclusions are constrained to packets entering from `internet-enabled-segments` interfaces.
+- All non-Iran, non-private destination traffic from `internet-enabled-segments` is marked for `external-vpn` routing.
 - NAT is split by egress path:
   - WAN NAT only for `internet-enabled-segments`
   - `external-vpn` NAT for approved segment egress using that interface

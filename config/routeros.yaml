@@ -27,11 +27,8 @@ routeros:
     # Source of Iran ranges used for selective routing exclusion.
     # Must be repository-relative (absolute paths are blocked by validation).
     iran_cidrs_file: terraform/02-router-config/iran_ips.txt
-    # Temporary test acceleration: apply only first N Iran entries.
-    # Set to 0 to apply the full file (production/default behavior).
-    iran_cidrs_apply_limit: 100
-    # TCP destination ports to policy-route via external-vpn.
-    # Empty list means all TCP destination ports.
+    # Backward-compatibility only. Phase 02 currently policy-routes all protocols
+    # for non-Iran destinations, so this list is ignored.
     http_destination_ports: []
   admin_vpn:
     interface_name: admin-vpn

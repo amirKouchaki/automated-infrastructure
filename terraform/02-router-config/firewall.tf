@@ -90,24 +90,6 @@ resource "routeros_ip_firewall_filter" "forward_enabled_segments_to_external_vpn
   comment           = "Allow approved segment egress to external-vpn"
 }
 
-# Deny all WAN egress from managed VLAN segments that are not approved.
-resource "routeros_ip_firewall_filter" "forward_deny_other_segments_to_wan" {
-  chain             = "forward"
-  action            = "drop"
-  in_interface_list = routeros_interface_list.managed_vlan_segments.name
-  out_interface     = routeros_interface_ethernet.wan.name
-  comment           = "Deny WAN egress from non-approved segments"
-}
-
-# Deny all external-vpn egress from managed VLAN segments that are not approved.
-resource "routeros_ip_firewall_filter" "forward_deny_other_segments_to_external_vpn" {
-  chain             = "forward"
-  action            = "drop"
-  in_interface_list = routeros_interface_list.managed_vlan_segments.name
-  out_interface     = routeros_interface_l2tp_client.external_vpn.name
-  comment           = "Deny external-vpn egress from non-approved segments"
-}
-
 # Explicit default deny for all other forward traffic.
 resource "routeros_ip_firewall_filter" "forward_default_drop" {
   chain   = "forward"
@@ -130,8 +112,6 @@ resource "routeros_move_items" "forward_filter_order" {
     [
       routeros_ip_firewall_filter.forward_enabled_segments_to_wan.id,
       routeros_ip_firewall_filter.forward_enabled_segments_to_external_vpn.id,
-      routeros_ip_firewall_filter.forward_deny_other_segments_to_wan.id,
-      routeros_ip_firewall_filter.forward_deny_other_segments_to_external_vpn.id,
       routeros_ip_firewall_filter.forward_default_drop.id,
     ],
   )

@@ -558,11 +558,6 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         "routeros.external_vpn.iran_cidrs_file",
         issues,
     )
-    iran_cidrs_apply_limit = _ensure_int(
-        external_vpn_cfg.get("iran_cidrs_apply_limit"),
-        "routeros.external_vpn.iran_cidrs_apply_limit",
-        issues,
-    )
     http_destination_ports = _ensure_int_list(
         external_vpn_cfg.get("http_destination_ports"),
         "routeros.external_vpn.http_destination_ports",
@@ -584,13 +579,6 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
             "routeros.external_vpn.iran_cidrs_file",
             issues,
         )
-        if iran_cidrs_apply_limit is not None:
-            if iran_cidrs_apply_limit < 0:
-                issues.errors.append(
-                    "routeros.external_vpn.iran_cidrs_apply_limit must be >= 0"
-                )
-            elif iran_cidrs_apply_limit > 0:
-                iran_cidrs = iran_cidrs[:iran_cidrs_apply_limit]
 
     if static_host_ip and wan_static_cidr:
         try:
@@ -629,9 +617,6 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
     if external_vpn_shared_secret:
         external_vpn_cfg["l2tp_shared_secret"] = external_vpn_shared_secret
     external_vpn_cfg["iran_cidrs_file"] = iran_cidrs_file_resolved
-    external_vpn_cfg["iran_cidrs_apply_limit"] = (
-        0 if iran_cidrs_apply_limit is None else iran_cidrs_apply_limit
-    )
     external_vpn_cfg["iran_cidrs"] = iran_cidrs
     external_vpn_cfg["http_destination_ports"] = http_destination_ports
     routeros["external_vpn"] = external_vpn_cfg

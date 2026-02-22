@@ -3,21 +3,21 @@ locals {
   managed_vlan_subnets_list_name  = "managed-vlan-subnets"
   private_address_space_list_name = "private-address-space"
   admin_vpn_subnet_list_name      = "admin-vpn-subnet"
-  http_destination_ports_csv      = join(",", [for port in var.http_destination_ports : tostring(port)])
 
   # Prevent accidental policy-routing of local/private destinations.
+  # Keep this to RFC1918 ranges only. Do not include 100.64.0.0/10 here,
+  # because some public services/CDNs (including ISP-local caches) can resolve in that space.
   private_address_ranges = [
     "10.0.0.0/8",
     "172.16.0.0/12",
     "192.168.0.0/16",
-    "100.64.0.0/10",
   ]
 }
 
 resource "routeros_routing_table" "external_vpn" {
   name    = var.vpn_routing_table_name
   fib     = true
-  comment = "Policy routing table for selective TCP egress through external L2TP VPN"
+  comment = "Policy routing table for non-Iran egress through external L2TP VPN"
 }
 
 resource "routeros_ip_route" "external_vpn_default" {

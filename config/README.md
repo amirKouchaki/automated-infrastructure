@@ -24,9 +24,6 @@ RouterOS bootstrap note:
 - `routeros.provider_scheme` / `routeros.provider_port` control Terraform RouterOS REST transport.
 - `routeros.external_vpn.*` controls L2TP policy routing and Iran CIDR source file.
 - `routeros.external_vpn.iran_cidrs_file` must be repository-relative (for example `terraform/02-router-config/iran_ips.txt`).
-- `routeros.external_vpn.iran_cidrs_apply_limit` controls temporary test-size reduction:
-  - `0` = apply full CIDR file (default behavior)
-  - `N > 0` = apply first `N` CIDRs only (fast testing)
 - `routeros.admin_vpn.*` controls admin WireGuard access, peer keys, and generated client profile location.
 - Admin WireGuard client DNS is fixed to the `bind9` VM IP (no admin-vpn DNS override setting).
 - Admin WireGuard endpoint host is fixed to `routeros.static_host_ip` and listen port is fixed to `51820`.

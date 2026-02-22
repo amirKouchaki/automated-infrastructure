@@ -12,6 +12,10 @@
 - WAN gateway: `192.168.1.1`
 - Interface names: `ether1 -> WAN`, `ether2 -> LAN`
 - LAN uses bridge; VLAN interfaces are created on bridge
+- Bridge VLAN filtering is enabled on `bridge-lan`.
+- `bridge-lan` itself enforces tagged-only ingress (`frame-types=admit-only-vlan-tagged`, ingress filtering enabled).
+- `LAN` bridge port is trunk/tagged-only (`frame-types=admit-only-vlan-tagged`, ingress filtering enabled).
+- Bridge VLAN table is populated per configured VLAN with tagged members: `bridge-lan` (CPU) and `LAN` (trunk).
 - RouterOS VLAN interface naming uses exact VLAN names (for example `internal-ingress`, `standalone-apps`).
 - Terraform RouterOS provider uses REST transport (`ROUTEROS_PROVIDER_SCHEME` + `ROUTEROS_PROVIDER_PORT`), not WinBox protocol.
 
@@ -21,15 +25,13 @@
 - RouterOS builds interface list `internet-enabled-segments` from that allow-list.
 - L2TP client interface `external-vpn` is used for selective policy routing.
 - Iran destination ranges are loaded from repository-local file (`routeros.external_vpn.iran_cidrs_file`, default `terraform/02-router-config/iran_ips.txt`) into RouterOS address-list.
-- Test acceleration is controlled in config via `routeros.external_vpn.iran_cidrs_apply_limit`:
-  - `0` means full file (default/steady-state)
-  - `N > 0` applies only first `N` normalized CIDRs for faster test iterations
-- Policy routing mark applies to configured TCP destination ports (`http_destination_ports`; empty by default, meaning all TCP ports) when:
+- Policy routing mark applies to non-Iran, non-private destinations (all protocols) when:
   - source is in internet-enabled VLAN interfaces
   - destination is not in managed VLAN subnets
   - destination is not in private address space
   - destination is not in Iran CIDR list
-- If `http_destination_ports` is empty, all TCP destination ports are marked.
+- Exclusion rules for private/managed/Iran destinations are scoped to `internet-enabled-segments` sources only to avoid matching unrelated private-destination transit traffic.
+- Private destination exclusion uses RFC1918 ranges only (`10/8`, `172.16/12`, `192.168/16`).
 - Marked traffic uses routing table `external-vpn`; other traffic follows main routing (WAN default route).
 
 ## Admin VPN Topology
@@ -56,3 +58,25 @@
 - VM addresses are static only.
 - If computed from octet, VM IP = `192.168.<tag>.<ip_last_octet>`.
 - `.1` is reserved for VLAN gateway.
+
+## Policy Routing Test Procedure
+
+1. Apply router config:
+   - `make router-config`
+2. Reset mangle counters on RouterOS:
+   - `/ip firewall mangle reset-counters-all`
+3. From a VM in an internet-enabled VLAN, run:
+   - `ping -4 -c 3 1.1.1.1`
+   - `curl -4 --connect-timeout 10 https://ifconfig.me`
+4. Check mangle counters on RouterOS:
+   - `Exclude Iran destinations from external-vpn policy` should increase only for Iran-destination traffic.
+   - `Exclude private destinations from external-vpn policy` should increase for RFC1918 destinations only.
+   - `Mark non-Iran egress for routing via external-vpn` should increase for non-Iran public destinations.
+5. Validate VPN egress path:
+   - `/ip firewall nat print stats where comment~\"external-vpn\"`
+   - `Masquerade approved segment egress out external-vpn` should increment for marked non-Iran traffic.
+
+Notes:
+- Use `-4` during tests; this policy is IPv4 (`/ip firewall mangle`).
+- If `curl https://netflix.com` still appears unmarked, verify DNS result family from VM:
+  - `getent ahostsv4 netflix.com`
