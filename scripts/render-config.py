@@ -46,6 +46,7 @@ def build_proxmox_auth_vars(proxmox: Dict[str, Any]) -> Dict[str, Any]:
 
 def build_inventory(normalized: Dict[str, Any]) -> Dict[str, Any]:
     hosts = normalized["vms"]
+    ansible_user = normalized["defaults"]["sudo_user"]
     inventory: Dict[str, Any] = {
         "all": {
             "children": {},
@@ -58,10 +59,7 @@ def build_inventory(normalized: Dict[str, Any]) -> Dict[str, Any]:
         vm_name = vm["name"]
         host_vars = {
             "ansible_host": vm["ip"],
-            "vlan_name": vm["vlan_name"],
-            "vlan_tag": vm["vlan_tag"],
-            "vmid": vm["vmid"],
-            "is_core": vm["is_core"],
+            "ansible_user": ansible_user,
         }
 
         vlan_group = vm["vlan_group"]
@@ -72,11 +70,20 @@ def build_inventory(normalized: Dict[str, Any]) -> Dict[str, Any]:
             children.setdefault(group_name, {"hosts": {}})
             children[group_name]["hosts"][vm_name] = host_vars
 
-    linux_hosts = {vm["name"]: {"ansible_host": vm["ip"]} for vm in hosts}
+    linux_hosts = {
+        vm["name"]: {
+            "ansible_host": vm["ip"],
+            "ansible_user": ansible_user,
+        }
+        for vm in hosts
+    }
     children["linux_servers"] = {"hosts": linux_hosts}
 
     reverse_proxy_hosts = {
-        vm["name"]: {"ansible_host": vm["ip"]}
+        vm["name"]: {
+            "ansible_host": vm["ip"],
+            "ansible_user": ansible_user,
+        }
         for vm in hosts
         if vm["name"] in {"dmz-rp-1", "internal-proxy-1"}
         or "reverse_proxy" in vm["ansible_groups"]
@@ -95,8 +102,10 @@ def build_group_vars(normalized: Dict[str, Any]) -> Dict[str, Any]:
     defaults = normalized["defaults"]
     output = {
         "domain_base": normalized["domain"],
-        "docker_base_dir": defaults["docker_base_dir"],
         "data_dir_suffix": defaults["data_dir_suffix"],
+        "services": normalized["services"],
+        "dns_records": normalized["dns_records"],
+        "bind9_zones": normalized["bind9_zones"],
     }
     if normalized.get("bind9_ip"):
         output["dns_server_ip"] = normalized["bind9_ip"]

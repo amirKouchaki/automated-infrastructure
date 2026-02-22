@@ -1,40 +1,100 @@
 ---
-- name: Validate nexus inputs when enabled
-  ansible.builtin.assert:
-    that:
-      - nexus_image is defined
-      - nexus_image | length > 0
-    fail_msg: "Set nexus_image before enabling nexus role."
-  when: nexus_enabled | bool
+- name: Initialize normalized compose bindings
+  ansible.builtin.set_fact:
+    nexus_normalized_compose_port_bindings: []
 
-- name: Ensure nexus compose directory exists
+- name: Normalize nexus compose bindings
+  ansible.builtin.set_fact:
+    nexus_normalized_compose_port_bindings: >-
+      {{
+        nexus_normalized_compose_port_bindings + [
+          {
+            'published': item.published | default('') | string,
+            'target': item.target | default('') | string,
+            'protocol': item.protocol | default('tcp')
+          }
+        ]
+      }}
+  loop: "{{ nexus_compose_port_bindings }}"
+  loop_control:
+    label: "{{ item.published | default('') }}:{{ item.target | default('') }}"
+
+- name: Ensure nexus directory exists
   ansible.builtin.file:
-    path: "{{ nexus_compose_dir }}"
+    path: "{{ nexus_base_path }}"
     state: directory
+    owner: root
+    group: root
     mode: "0755"
-  when: nexus_enabled | bool
+
+- name: Copy docker compose file for nexus registry
+  ansible.builtin.template:
+    src: "nexus-compose.yml.j2"
+    dest: "{{ nexus_base_path }}/docker-compose.yml"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Ensure nexus base data directory exists
+  ansible.builtin.file:
+    path: "{{ nexus_data_full_path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
 
 - name: Ensure nexus data directory exists
   ansible.builtin.file:
-    path: "{{ nexus_data_dir }}"
+    path: "{{ nexus_data_full_path }}/data"
     state: directory
+    owner: "{{ nexus_container_user }}"
+    group: "{{ nexus_container_user_group }}"
     mode: "0755"
-  when: nexus_enabled | bool
 
-- name: Render nexus docker compose file
+- name: Ensure nexus config directory exists
+  ansible.builtin.file:
+    path: "{{ nexus_data_full_path }}/configs"
+    state: directory
+    owner: "{{ nexus_container_user }}"
+    group: "{{ nexus_container_user_group }}"
+    mode: "0755"
+
+- name: Copy nexus properties file
+  ansible.builtin.copy:
+    src: nexus.properties
+    dest: "{{ nexus_data_full_path }}/configs/nexus.properties"
+    owner: "{{ nexus_container_user }}"
+    group: "{{ nexus_container_user_group }}"
+    mode: "0600"
+
+- name: Copy nexus secrets file
   ansible.builtin.template:
-    src: docker-compose.yml.j2
-    dest: "{{ nexus_compose_file }}"
-    mode: "0644"
-  when: nexus_enabled | bool
+    src: nexus.secrets.json.j2
+    dest: "{{ nexus_data_full_path }}/configs/nexus.secrets.json"
+    owner: "{{ nexus_container_user }}"
+    group: "{{ nexus_container_user_group }}"
+    mode: "0600"
 
-- name: Apply nexus compose project
+- name: Deploy docker compose for nexus
   community.docker.docker_compose_v2:
-    project_src: "{{ nexus_compose_dir }}"
-    state: present
-  when: nexus_enabled | bool
+    project_src: "{{ nexus_base_path }}"
 
-- name: Nexus role scaffold note
-  ansible.builtin.debug:
-    msg: "Nexus image/path and repo/user model are required before enabling this role."
-  when: not (nexus_enabled | bool)
+- name: Ensure etc directory has correct permissions
+  ansible.builtin.file:
+    path: "{{ nexus_data_full_path }}/data/etc"
+    state: directory
+    owner: "{{ nexus_container_user }}"
+    group: "{{ nexus_container_user_group }}"
+    mode: "0755"
+
+- name: Wait until Nexus container is healthy
+  community.docker.docker_container_info:
+    name: "{{ nexus_container_name }}"
+  register: nexus_info
+  retries: 30
+  delay: 5
+  until: >
+    nexus_info.container is defined and
+    nexus_info.container.State is defined and
+    nexus_info.container.State.Health is defined and
+    nexus_info.container.State.Health.Status == "healthy"

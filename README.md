@@ -27,6 +27,9 @@ This repository provides a phased, idempotent homelab automation workflow built 
 
 1. Copy `.env.example` to `.env`, then fill required values.
 2. Edit files under `config/` for categorized defaults and topology.
+   - Define per-VM `services` in `config/vms.yaml` for DNS and role service wiring.
+   - Per service: set `type` (`internal`/`dmz`) and `endpoints` with `target_port`, `local_fqdn`, optional `public_fqdn`.
+   - Set DNS zone allow-list in `config/app.yaml` (`dns.zones`).
 3. Run `make setup` (creates venv, installs Python deps and Ansible collections locally).
 4. Run `make key-generate` to write WireGuard key values into `.env` (it prompts before overwriting existing keys).
 5. Run `make validate`.

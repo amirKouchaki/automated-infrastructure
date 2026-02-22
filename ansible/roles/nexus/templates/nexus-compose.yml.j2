@@ -1,0 +1,55 @@
+#jinja2:lstrip_blocks: True
+services:
+  nexus:
+    image: sonatype/nexus3:{{ nexus_image_tag }}
+    container_name: {{ nexus_container_name }}
+    user: {{ nexus_container_user }}:{{ nexus_container_user_group }}
+    restart: unless-stopped
+    tmpfs:
+      - /tmp
+      - /run
+    environment:
+      INSTALL4J_ADD_VM_PARAMS: >
+        -Xms{{ nexus_max_ram }}m -Xmx{{ nexus_max_ram }}m -XX:MaxDirectMemorySize=2048m
+      NEXUS_SECURITY_RANDOMPASSWORD: "false"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "curl",
+          "-fsSL",
+          "http://localhost:8081/service/rest/v1/status/writable",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    volumes:
+      - {{ nexus_data_relative_path }}/data:/nexus-data
+      - {{ nexus_data_relative_path }}/configs/nexus.properties:/nexus-data/etc/nexus.properties:ro
+      - {{ nexus_data_relative_path }}/configs/nexus.secrets.json:/nexus-data/etc/nexus.secrets.json:ro
+    expose:
+      - "8081"
+      - "8082"
+  {% if nexus_normalized_compose_port_bindings | length > 0 %}
+    ports:
+  {% for binding in nexus_normalized_compose_port_bindings %}
+      - "{{ binding.published }}:{{ binding.target }}{% if binding.protocol == 'udp' %}/udp{% endif %}"
+  {% endfor %}
+  {% endif %}
+  {% if nexus_networks %}
+    networks:
+    {% for network in nexus_networks %}
+      - {{ network.name }}
+    {% endfor %}
+  {% endif %}
+
+
+{% set netmap = {} %}
+{% for net in nexus_networks %}
+  {% set _ = netmap.update({ net.name: {'external': net.external } }) %}
+{% endfor %}
+
+{% if netmap %}
+networks:
+  {{ netmap | to_nice_yaml(indent=2) | indent(2) }}
+{% endif %}

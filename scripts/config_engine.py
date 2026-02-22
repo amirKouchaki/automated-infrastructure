@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Set, Tuple
@@ -307,11 +308,63 @@ def _slug_group_name(raw: str) -> str:
     return raw.replace("-", "_")
 
 
+def _parse_fqdn(
+    value: str,
+    field_name: str,
+    issues: ValidationIssues,
+) -> Tuple[str, str, str] | None:
+    fqdn = value.strip().lower().rstrip(".")
+    labels = fqdn.split(".")
+    if len(labels) < 2:
+        issues.errors.append(f"{field_name} must be a valid FQDN")
+        return None
+
+    for label in labels:
+        if len(label) == 0 or len(label) > 63:
+            issues.errors.append(f"{field_name} has invalid label length: {label}")
+            return None
+        if label[0] == "-" or label[-1] == "-":
+            issues.errors.append(f"{field_name} has invalid label: {label}")
+            return None
+        if not re.match(r"^[a-z0-9-]+$", label):
+            issues.errors.append(f"{field_name} has invalid label: {label}")
+            return None
+
+    host = labels[0]
+    zone = ".".join(labels[1:])
+    return fqdn, host, zone
+
+
+def _parse_zone_name(
+    value: str,
+    field_name: str,
+    issues: ValidationIssues,
+) -> str | None:
+    zone = value.strip().lower().rstrip(".")
+    labels = zone.split(".")
+    if len(labels) < 2:
+        issues.errors.append(f"{field_name} must be a valid DNS zone name")
+        return None
+
+    for label in labels:
+        if len(label) == 0 or len(label) > 63:
+            issues.errors.append(f"{field_name} has invalid label length: {label}")
+            return None
+        if label[0] == "-" or label[-1] == "-":
+            issues.errors.append(f"{field_name} has invalid label: {label}")
+            return None
+        if not re.match(r"^[a-z0-9-]+$", label):
+            issues.errors.append(f"{field_name} has invalid label: {label}")
+            return None
+    return zone
+
+
 def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -> Dict[str, Any]:
     issues = ValidationIssues()
 
     required_top = [
         "domain",
+        "dns",
         "runtime",
         "proxmox",
         "defaults",
@@ -325,6 +378,26 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
             issues.missing_fields.append(key)
 
     domain = _ensure_non_empty_string(config.get("domain"), "domain", issues)
+
+    dns_cfg = _get(config, ["dns"], issues) or {}
+    dns_zones_raw = _ensure_string_list(
+        _get(config, ["dns", "zones"], issues),
+        "dns.zones",
+        issues,
+    )
+    dns_zones: List[str] = []
+    seen_dns_zones: Set[str] = set()
+    for idx, zone_raw in enumerate(dns_zones_raw):
+        zone = _parse_zone_name(zone_raw, f"dns.zones[{idx}]", issues)
+        if zone is None:
+            continue
+        if zone in seen_dns_zones:
+            issues.errors.append(f"dns.zones[{idx}] duplicates {zone}")
+            continue
+        seen_dns_zones.add(zone)
+        dns_zones.append(zone)
+    if not dns_zones:
+        issues.errors.append("dns.zones must include at least one zone")
 
     runtime = _get(config, ["runtime"], issues) or {}
     required_env = _ensure_string_list(runtime.get("required_env"), "runtime.required_env", issues)
@@ -353,7 +426,6 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         "defaults.sudo_user_password_env",
         issues,
     )
-    _ensure_non_empty_string(_get(config, ["defaults", "docker_base_dir"], issues), "defaults.docker_base_dir", issues)
     _ensure_non_empty_string(_get(config, ["defaults", "data_dir_suffix"], issues), "defaults.data_dir_suffix", issues)
     _ensure_non_empty_string(_get(config, ["defaults", "efi_storage"], issues), "defaults.efi_storage", issues)
     _ensure_non_empty_string(_get(config, ["defaults", "cloudinit_storage"], issues), "defaults.cloudinit_storage", issues)
@@ -926,6 +998,165 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                             f"{vm_path}.ansible_groups[{group_index}] must be a non-empty string"
                         )
 
+            normalized_ansible_groups = [
+                _slug_group_name(group_name)
+                for group_name in ansible_groups
+                if isinstance(group_name, str) and group_name.strip()
+            ]
+
+            services_raw = vm.get("services", [])
+            if services_raw is None:
+                services_raw = []
+            if not isinstance(services_raw, list):
+                issues.errors.append(f"{vm_path}.services must be a list")
+                services_raw = []
+
+            normalized_vm_services: List[Dict[str, Any]] = []
+            seen_vm_service_names: Set[str] = set()
+            for service_index, service_obj in enumerate(services_raw):
+                service_path = f"{vm_path}.services[{service_index}]"
+                if not isinstance(service_obj, dict):
+                    issues.errors.append(f"{service_path} must be an object")
+                    continue
+
+                service_name = _ensure_non_empty_string(
+                    service_obj.get("name"),
+                    f"{service_path}.name",
+                    issues,
+                )
+                if service_name:
+                    if service_name in seen_vm_service_names:
+                        issues.errors.append(f"{service_path}.name duplicates another service in {vm_path}")
+                    seen_vm_service_names.add(service_name)
+
+                enabled = _ensure_bool(service_obj.get("enabled", True), f"{service_path}.enabled", issues)
+                if enabled is None:
+                    enabled = True
+
+                service_type = _ensure_non_empty_string(
+                    service_obj.get("type"),
+                    f"{service_path}.type",
+                    issues,
+                )
+                if service_type and service_type not in ("internal", "dmz"):
+                    issues.errors.append(
+                        f"{service_path}.type must be one of: internal, dmz"
+                    )
+
+                params = service_obj.get("params", {})
+                if params is None:
+                    params = {}
+                if not isinstance(params, dict):
+                    issues.errors.append(f"{service_path}.params must be an object when provided")
+                    params = {}
+
+                endpoints_raw = service_obj.get("endpoints", [])
+                if endpoints_raw is None:
+                    endpoints_raw = []
+                if not isinstance(endpoints_raw, list):
+                    issues.errors.append(f"{service_path}.endpoints must be a list")
+                    endpoints_raw = []
+                if len(endpoints_raw) == 0:
+                    issues.missing_fields.append(f"{service_path}.endpoints")
+
+                normalized_endpoints: List[Dict[str, Any]] = []
+                seen_endpoint_names: Set[str] = set()
+                for endpoint_index, endpoint_obj in enumerate(endpoints_raw):
+                    endpoint_path = f"{service_path}.endpoints[{endpoint_index}]"
+                    if not isinstance(endpoint_obj, dict):
+                        issues.errors.append(f"{endpoint_path} must be an object")
+                        continue
+
+                    endpoint_name = _ensure_non_empty_string(
+                        endpoint_obj.get("name"),
+                        f"{endpoint_path}.name",
+                        issues,
+                    )
+                    if endpoint_name:
+                        if endpoint_name in seen_endpoint_names:
+                            issues.errors.append(
+                                f"{endpoint_path}.name duplicates another endpoint in {service_path}"
+                            )
+                        seen_endpoint_names.add(endpoint_name)
+
+                    target_port = _ensure_int(
+                        endpoint_obj.get("target_port"),
+                        f"{endpoint_path}.target_port",
+                        issues,
+                    )
+                    if target_port is not None and not (1 <= target_port <= 65535):
+                        issues.errors.append(f"{endpoint_path}.target_port must be in range 1..65535")
+                        target_port = None
+
+                    local_fqdn_raw = _ensure_non_empty_string(
+                        endpoint_obj.get("local_fqdn"),
+                        f"{endpoint_path}.local_fqdn",
+                        issues,
+                    )
+                    local_fqdn: str | None = None
+                    local_host: str | None = None
+                    local_zone: str | None = None
+                    if local_fqdn_raw:
+                        parsed_local = _parse_fqdn(
+                            local_fqdn_raw,
+                            f"{endpoint_path}.local_fqdn",
+                            issues,
+                        )
+                        if parsed_local:
+                            local_fqdn, local_host, local_zone = parsed_local
+
+                    public_fqdn_raw = _ensure_optional_non_empty_string(
+                        endpoint_obj.get("public_fqdn"),
+                        f"{endpoint_path}.public_fqdn",
+                        issues,
+                    )
+                    public_fqdn: str | None = None
+                    public_host: str | None = None
+                    public_zone: str | None = None
+                    if public_fqdn_raw:
+                        parsed_public = _parse_fqdn(
+                            public_fqdn_raw,
+                            f"{endpoint_path}.public_fqdn",
+                            issues,
+                        )
+                        if parsed_public:
+                            public_fqdn, public_host, public_zone = parsed_public
+
+                    if (
+                        endpoint_name
+                        and target_port is not None
+                        and local_fqdn is not None
+                        and local_host is not None
+                        and local_zone is not None
+                    ):
+                        normalized_endpoint: Dict[str, Any] = {
+                            "name": endpoint_name,
+                            "target_port": target_port,
+                            "local_fqdn": local_fqdn,
+                            "local_host": local_host,
+                            "local_zone": local_zone,
+                        }
+                        if (
+                            public_fqdn is not None
+                            and public_host is not None
+                            and public_zone is not None
+                        ):
+                            normalized_endpoint["public_fqdn"] = public_fqdn
+                            normalized_endpoint["public_host"] = public_host
+                            normalized_endpoint["public_zone"] = public_zone
+                        normalized_endpoints.append(normalized_endpoint)
+
+                if service_name and service_type and normalized_endpoints:
+                    normalized_service: Dict[str, Any] = {
+                        "name": service_name,
+                        "enabled": enabled,
+                        "type": service_type,
+                        "endpoints": normalized_endpoints,
+                    }
+                    if params:
+                        normalized_service["params"] = params
+                    normalized_vm_services.append(normalized_service)
+
             for int_field in ["cpu", "memory", "main_disk_size"]:
                 value = _ensure_int(vm.get(int_field), f"{vm_path}.{int_field}", issues)
                 if isinstance(value, int) and value <= 0:
@@ -948,7 +1179,8 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                         "memory": vm.get("memory"),
                         "main_disk_size": vm.get("main_disk_size"),
                         "disk_profile": disk_profile,
-                        "ansible_groups": [_slug_group_name(group) for group in ansible_groups],
+                        "ansible_groups": normalized_ansible_groups,
+                        "services": normalized_vm_services,
                     }
                 )
 
@@ -966,11 +1198,151 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         issues.errors.append(
             "VM named 'bind9' is required because admin VPN DNS is fixed to bind9"
         )
+
+    internal_proxy_candidates = [
+        vm for vm in normalized_vms if "internal_ingress" in vm["ansible_groups"]
+    ]
+    dmz_proxy_candidates = [
+        vm for vm in normalized_vms if "dmz_reverse_proxy" in vm["ansible_groups"]
+    ]
+    proxy_targets: Dict[str, Dict[str, str]] = {}
+
+    if len(internal_proxy_candidates) != 1:
+        issues.errors.append(
+            "Exactly one VM with ansible group internal_ingress is required"
+        )
+    else:
+        proxy_targets["internal"] = {
+            "vm_name": internal_proxy_candidates[0]["name"],
+            "ip": internal_proxy_candidates[0]["ip"],
+        }
+
+    if len(dmz_proxy_candidates) != 1:
+        issues.errors.append(
+            "Exactly one VM with ansible group dmz_reverse_proxy is required"
+        )
+    else:
+        proxy_targets["dmz"] = {
+            "vm_name": dmz_proxy_candidates[0]["name"],
+            "ip": dmz_proxy_candidates[0]["ip"],
+        }
+
+    normalized_services: List[Dict[str, Any]] = []
+    dns_records: List[Dict[str, Any]] = []
+    bind9_zones_set: Set[str] = set(dns_zones)
+    seen_fqdn_targets: Dict[str, Dict[str, str]] = {}
+
+    def _append_dns_record(
+        fqdn: str,
+        zone: str,
+        host: str,
+        target_ip: str,
+        source_key: str,
+    ) -> None:
+        if zone not in bind9_zones_set:
+            issues.errors.append(
+                f"FQDN {fqdn} uses zone {zone} which is not present in dns.zones"
+            )
+            return
+        existing = seen_fqdn_targets.get(fqdn)
+        if existing is not None:
+            if existing["target_ip"] != target_ip:
+                issues.errors.append(
+                    f"FQDN {fqdn} has conflicting targets: {existing['target_ip']} ({existing['source']}) vs {target_ip} ({source_key})"
+                )
+            return
+        seen_fqdn_targets[fqdn] = {"target_ip": target_ip, "source": source_key}
+        dns_records.append(
+            {
+                "fqdn": fqdn,
+                "zone": zone,
+                "name": host,
+                "target_ip": target_ip,
+            }
+        )
+
+    for vm in normalized_vms:
+        for service in vm["services"]:
+            for endpoint in service["endpoints"]:
+                flattened: Dict[str, Any] = {
+                    "service_name": service["name"],
+                    "enabled": service["enabled"],
+                    "service_type": service["type"],
+                    "endpoint_name": endpoint["name"],
+                    "target_port": endpoint["target_port"],
+                    "local_fqdn": endpoint["local_fqdn"],
+                    "local_zone": endpoint["local_zone"],
+                    "local_host": endpoint["local_host"],
+                    "vm_name": vm["name"],
+                    "vm_ip": vm["ip"],
+                }
+                if service.get("params"):
+                    flattened["params"] = service["params"]
+
+                public_target_ip: str | None = None
+                public_target_vm: str | None = None
+                if endpoint.get("public_fqdn") is not None:
+                    service_type = service["type"]
+                    target = proxy_targets.get(service_type)
+                    if target is None:
+                        issues.errors.append(
+                            f"Cannot resolve proxy target for service type {service_type} on {vm['name']}.{service['name']}.{endpoint['name']}"
+                        )
+                    else:
+                        public_target_ip = target["ip"]
+                        public_target_vm = target["vm_name"]
+                        flattened["public_fqdn"] = endpoint["public_fqdn"]
+                        flattened["public_zone"] = endpoint["public_zone"]
+                        flattened["public_host"] = endpoint["public_host"]
+                        flattened["public_target_vm"] = public_target_vm
+                        flattened["public_target_ip"] = public_target_ip
+
+                normalized_services.append(flattened)
+
+                if not service["enabled"]:
+                    continue
+
+                service_key = f"{vm['name']}.{service['name']}.{endpoint['name']}"
+                _append_dns_record(
+                    endpoint["local_fqdn"],
+                    endpoint["local_zone"],
+                    endpoint["local_host"],
+                    vm["ip"],
+                    f"{service_key}.local",
+                )
+
+                if (
+                    endpoint.get("public_fqdn") is not None
+                    and endpoint.get("public_zone") is not None
+                    and endpoint.get("public_host") is not None
+                    and public_target_ip is not None
+                ):
+                    _append_dns_record(
+                        endpoint["public_fqdn"],
+                        endpoint["public_zone"],
+                        endpoint["public_host"],
+                        public_target_ip,
+                        f"{service_key}.public",
+                    )
+
+    normalized_services.sort(
+        key=lambda item: (
+            item["vm_name"],
+            item["service_name"],
+            item["endpoint_name"],
+        )
+    )
+    dns_records.sort(key=lambda item: (item["zone"], item["name"], item["target_ip"]))
+    bind9_zones = sorted(bind9_zones_set)
+
     if issues.has_issues():
         raise ConfigValidationError(issues)
 
     return {
         "domain": domain,
+        "dns": {
+            "zones": dns_zones,
+        },
         "runtime": {
             "required_env": required_env,
         },
@@ -999,6 +1371,9 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
             ],
         },
         "routeros": routeros,
+        "services": normalized_services,
+        "dns_records": dns_records,
+        "bind9_zones": bind9_zones,
         "vmid": {
             "starting_vm_id": starting_vm_id,
             "block_size": block_size,

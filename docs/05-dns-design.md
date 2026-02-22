@@ -2,7 +2,7 @@
 
 ## Domain Model
 
-- Base domain: `mumla.ir`
+- Zones are declared in `config/app.yaml` under `dns.zones`.
 - Bind9 serves private records for VPN/home-network clients.
 - External internet availability is not a current requirement.
 
@@ -13,5 +13,33 @@
 
 ## Baseline Status
 
-- Bind9 role is scaffolded only.
-- Initial private record set requires explicit user input before implementation.
+- Bind9 zone records are generated from per-VM service endpoint declarations.
+- Each endpoint has:
+  - `local_fqdn` -> resolves directly to service VM IP.
+  - optional `public_fqdn` -> resolves to the selected proxy VM IP.
+- Public DNS target proxy selection is service-driven:
+  - `type=internal` -> `internal-proxy-1`
+  - `type=dmz` -> `dmz-rp-1`
+- Traefik-facing app domains should use DNS names instead of raw IPs.
+- No hardcoded service/domain records are embedded in the role; records come from config-driven services input.
+
+## Service Registry Contract
+
+- Source of truth: `config/vms.yaml` (`vms.<vlan>[] .services[]`)
+- Render targets:
+  - `generated/ansible/group_vars_all.yml` as flattened `services`
+  - `generated/ansible/group_vars_all.yml` as `dns_records` and `bind9_zones`
+- Zone allow-list source: `config/app.yaml` -> `dns.zones`
+- Required per-service fields:
+  - `name`
+  - `type` (`internal` or `dmz`)
+  - `endpoints` (non-empty list)
+- Optional per-service fields:
+  - `enabled` (default `true`)
+  - `params` map
+- Required per-endpoint fields:
+  - `name`
+  - `target_port`
+  - `local_fqdn`
+- Optional per-endpoint fields:
+  - `public_fqdn`

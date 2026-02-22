@@ -1,0 +1,9 @@
+//
+// Do any local configuration here
+//
+{% for zone in bind9_dns_zones %}
+zone "{{ zone }}" IN {
+    type master;
+    file "/etc/bind/zones/{{ zone }}";
+};
+{% endfor %}

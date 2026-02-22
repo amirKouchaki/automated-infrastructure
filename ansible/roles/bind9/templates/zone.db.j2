@@ -1,0 +1,16 @@
+$TTL    604800
+$ORIGIN {{ zone }}.
+
+@       IN      SOA     ns1.{{ zone }}. admin.{{ zone }}. (
+                              {{ zone_serial | default(3) }}
+                         604800
+                          86400
+                        2419200
+                         604800 )
+
+@       IN      NS      ns1
+ns1     IN      A       {{ bind9_ns1_ip | default('192.168.1.161') }}
+
+{% for item in zone_records %}
+{{ "%-30s" | format(item.name) }} IN      A       {{ item.target_ip }}
+{% endfor %}

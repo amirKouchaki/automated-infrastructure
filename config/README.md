@@ -2,20 +2,26 @@
 
 Configuration is split by concern, Laravel-style.
 
-- `app.yaml`: global app/runtime settings and required environment variable names
+- `app.yaml`: global app/runtime settings, DNS zones, and required environment variable names
 - `defaults.yaml`: shared defaults for VM provisioning
 - `proxmox.yaml`: Proxmox connection settings
 - `networking.yaml`: bridge/VLAN/network model
 - `routeros.yaml`: RouterOS VM and RouterOS provider baseline settings
 - `vmid.yaml`: deterministic VMID rules
-- `vms.yaml`: VM inventory and per-VM attributes (`is_core` decides phase 03 vs 04)
+- `vms.yaml`: VM inventory, per-VM attributes, and per-VM `services` (`is_core` decides phase 03 vs 04)
 
 VM notes:
 
 - `host_offset` sets the last octet in VLAN subnet (`192.168.<tag>.<host_offset>`).
 - `disk_profile` defaults to `vm_drives` if omitted.
+- Each VM can define `services: []` for DNS/role wiring.
 
 Runtime secret and environment values are read from `.env` (gitignored).
+
+Scope note:
+
+- `defaults.yaml` is for infrastructure/provisioning defaults only.
+- Service-specific runtime paths (for example Docker compose root paths) belong in the owning Ansible role defaults, not global config.
 
 RouterOS bootstrap note:
 
@@ -34,3 +40,23 @@ RouterOS bootstrap note:
 Networking policy note:
 
 - `networking.internet_enabled_vlans` is the authoritative VLAN allow-list for internet egress.
+
+Service model note:
+
+- Services are declared inside each VM entry in `vms.yaml`.
+- Required per-service fields:
+  - `name`
+  - `type`: `internal` or `dmz` (selects public DNS proxy target)
+  - `endpoints` (non-empty list)
+- Optional per-service fields:
+  - `enabled` (default `true`)
+  - `params` (optional map for service metadata consumed by DNS/proxy workflows)
+- Required per-endpoint fields:
+  - `name`
+  - `target_port`
+  - `local_fqdn`
+- Optional per-endpoint fields:
+  - `public_fqdn` (optional; when set, it resolves to the proxy selected by service `type`)
+- Render flattens per-VM services into one generated list `services` in `generated/ansible/group_vars_all.yml`.
+- Render also generates `dns_records` and `bind9_zones` for Bind9.
+- Bind9 zones come from `dns.zones` in `app.yaml` and are passed via generated vars/playbook.

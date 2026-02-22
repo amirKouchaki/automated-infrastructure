@@ -9,7 +9,6 @@ defaults:
   bootstrap_dns_servers:
     - 1.1.1.1
     - 8.8.8.8
-  docker_base_dir: /opt
   data_dir_suffix: _data
   efi_storage: ${PROXMOX_EFI_STORAGE:-vm-drives}
   cloudinit_storage: ${PROXMOX_CLOUDINIT_STORAGE:-vm-drives}

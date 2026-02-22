@@ -46,6 +46,10 @@ Ansible targets:
 - Manual checkpoint is mandatory between `router-vm` and `router-config`.
 - After static IP is configured, set `ROUTEROS_USE_INITIAL_HOST_FOR_BOOTSTRAP=false`.
 - Generated inventory is the authoritative Ansible inventory input.
+- Generated inventory host vars are SSH-only (`ansible_host`, `ansible_user`).
+- Non-SSH infrastructure metadata (VMID/VLAN/core flags) is emitted to `generated/metadata.json`.
+- Per-VM service endpoint entries from `config/vms.yaml` are flattened into `generated/ansible/group_vars_all.yml` (`services`) and DNS materialized as `dns_records`/`bind9_zones`.
+- Nexus compose port mapping is role-owned and managed by Nexus role defaults/variables.
 - VM phase routing is automatic: `is_core: true` goes to `core-vms`, `is_core: false` goes to `segmented-vms`.
 - Use the descriptive Makefile targets (`make router-vm`, `make core-services`, etc.) as the primary execution interface.
 - Legacy aliases (`tf01..tf05`, `ansible-bootstrap/core/proxies`) are compatibility-only.

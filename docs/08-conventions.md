@@ -3,7 +3,7 @@
 ## Naming
 
 - VM names are globally unique.
-- Registry host DNS name is `registry.mumla.ir` (record creation deferred until user confirms full list).
+- Registry host DNS name is `registry.mumla.ir` and is defined in `config/vms.yaml` service entries.
 
 ## VMID Rules
 
@@ -41,3 +41,19 @@
 - `is_core: false` routes VM to Terraform phase `04-segmented-vms`.
 - `host_offset` in VM config maps to `192.168.<vlan_tag>.<host_offset>`.
 - If `disk_profile` is omitted, default profile is `vm_drives`.
+
+## Inventory Contract
+
+- Generated Ansible inventory host vars must stay minimal: `ansible_host`, `ansible_user`.
+- VM metadata (`vmid`, `vlan_name`, `vlan_tag`, `is_core`, `ansible_groups`) belongs in `generated/metadata.json`, not inventory host vars.
+
+## Services Contract
+
+- Services are declared per VM under `config/vms.yaml` as `services[]`.
+- Each service defines `type` (`internal` or `dmz`) and `endpoints[]`.
+- Each endpoint defines `target_port`, `local_fqdn`, and optional `public_fqdn`.
+- Rendered global vars include one flattened `services` list in `generated/ansible/group_vars_all.yml`.
+- Rendered global vars also include `dns_records` and `bind9_zones` for Bind9.
+- Service/DNS roles consume generated `services`/DNS data.
+- Application roles (for example Nexus) keep role-owned runtime variables and do not depend on project service metadata.
+- Compose port bindings in application roles are pass-through role variables; avoid strict validation logic in role tasks.

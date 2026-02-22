@@ -1,6 +1,33 @@
-nexus_enabled: false
-nexus_service_name: nexus
-nexus_compose_dir: "{{ docker_base_dir }}/{{ nexus_service_name }}"
-nexus_data_dir: "{{ nexus_compose_dir }}/{{ data_dir_suffix }}"
-nexus_compose_file: "{{ nexus_compose_dir }}/docker-compose.yml"
-# nexus_image must be provided when nexus_enabled=true
+nexus_base_path: /opt/nexus
+
+nexus_data_relative_path: ./_data
+nexus_data_full_path: "{{ nexus_base_path }}/_data"
+
+nexus_image_tag: 3.87.2-alpine
+nexus_container_name: nexus
+nexus_container_user: 200
+nexus_container_user_group: 200
+nexus_custom_encryption_key:
+
+nexus_custom_secret_file_name: nexus.secrets.json
+
+nexus_max_ram: 4096
+
+nexus_domain_name: "example.com"
+
+# Role-owned compose bindings. Role decides what to expose by default.
+# Example:
+# nexus_compose_port_bindings:
+#   - published: 120
+#     target: 8081
+#     protocol: tcp
+nexus_compose_port_bindings:
+  - published: "8081"
+    target: "8081"
+    protocol: tcp
+
+nexus_networks: []
+  # - name: proxiable
+  #   external: true
+  # - name: vpn
+  #   external: true

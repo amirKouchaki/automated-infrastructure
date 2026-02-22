@@ -2,37 +2,42 @@
 
 ## Responsibilities
 
-- Manage Bind9 container deployment using Docker Compose v2.
-- Maintain bind mount layout under `/opt/bind9/_data`.
+- Deploy Bind9 via Docker Compose v2.
+- Render zone files from DNS records passed by playbook.
+- Maintain bind-mounted data/config under `/opt/bind9/_data`.
 
 ## Does NOT Manage
 
-- Final zone file and private record definitions without user-provided DNS inventory.
-- Public DNS management.
+- Service ownership (`services` is passed in by playbook from VM declarations).
+- Traefik routing rules and certificates.
+- Public DNS provider records.
 
 ## Inputs
 
-- `bind9_enabled`
-- `bind9_image` (required when enabled)
-- Domain and record definitions (to be provided)
+- `bind9_dns_zones`:
+  list of zones to manage (provided by playbook/config)
+- `bind9_ns1_ip`
+- `bind9_dns_records`:
+  list of records with `fqdn`, `zone`, `name`, `target_ip`
 
 ## Outputs
 
 - `/opt/bind9/docker-compose.yml`
-- `/opt/bind9/_data/`
-- Running compose project when enabled
+- `/opt/bind9/_data/configs/zones/<zone>`
+- Running Bind9 compose service
 
 ## Idempotency Notes
 
-- Uses deterministic template rendering and `community.docker.docker_compose_v2`.
-- Safe to rerun with unchanged inputs.
+- Template rendering and directory/file tasks are deterministic.
+- Compose deployment converges on reruns.
 
 ## Related Components
 
-- `docs/05-dns-design.md`
+- `config/vms.yaml`
+- `generated/ansible/group_vars_all.yml`
 - `ansible/playbooks/02-core-services.yml`
+- `docs/05-dns-design.md`
 
 ## Secrets Required
 
-- None for baseline scaffold.
-- Future TSIG/RNDC secrets (if used) must be provided via `ansible/vault/` files.
+- None for baseline role behavior.

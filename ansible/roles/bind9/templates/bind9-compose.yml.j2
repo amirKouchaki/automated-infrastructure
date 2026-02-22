@@ -1,0 +1,11 @@
+services:
+  bind9:
+    image: ubuntu/bind9:{{ bind9_image_tag }}
+    container_name: {{ bind9_container_name }}
+    ports:
+      - 53:53/udp
+    volumes:
+      - {{ bind9_data_relative_path }}/configs:/etc/bind/
+      - {{ bind9_data_relative_path }}/cache:/var/cache/bind
+      - {{ bind9_data_relative_path }}/data:/var/lib/bind
+    restart: unless-stopped

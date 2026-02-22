@@ -1,0 +1,7 @@
+//
+// Do any local configuration here
+//
+zone "mumla.ir" IN {
+    type master;
+    file "/etc/bind/zones/mumla.ir";
+};

@@ -1,40 +1,148 @@
 ---
-- name: Validate bind9 inputs when enabled
+- name: Validate bind9 DNS zones input
   ansible.builtin.assert:
     that:
-      - bind9_image is defined
-      - bind9_image | length > 0
-    fail_msg: "Set bind9_image before enabling bind9 role."
-  when: bind9_enabled | bool
+      - bind9_dns_zones | type_debug == 'list'
+      - bind9_dns_zones | length > 0
+    fail_msg: "bind9_dns_zones must be a non-empty list."
 
-- name: Ensure bind9 compose directory exists
+- name: Validate bind9 DNS zone names
+  ansible.builtin.assert:
+    that:
+      - item | string | length > 0
+    fail_msg: "Each bind9 DNS zone must be a non-empty string."
+  loop: "{{ bind9_dns_zones }}"
+  loop_control:
+    label: "{{ item }}"
+
+- name: Validate bind9 DNS records input
+  ansible.builtin.assert:
+    that:
+      - bind9_dns_records | type_debug == 'list'
+    fail_msg: "bind9_dns_records must be a list."
+
+- name: Validate bind9 DNS records
+  ansible.builtin.assert:
+    that:
+      - item.fqdn is defined
+      - item.fqdn | string | length > 0
+      - item.zone is defined
+      - item.zone | string | length > 0
+      - item.zone in bind9_dns_zones
+      - item.name is defined
+      - item.name | string | length > 0
+      - item.target_ip is defined
+      - item.target_ip | string | length > 0
+    fail_msg: "Each bind9 DNS record must include fqdn, zone, name, and target_ip."
+  loop: "{{ bind9_dns_records }}"
+  loop_control:
+    label: "{{ item.fqdn | default('unknown-fqdn') }}"
+
+- name: Create directory for systemd-resolved drop-ins
   ansible.builtin.file:
-    path: "{{ bind9_compose_dir }}"
+    path: /etc/systemd/resolved.conf.d
     state: directory
+    owner: root
+    group: root
     mode: "0755"
-  when: bind9_enabled | bool
 
-- name: Ensure bind9 data directory exists
+- name: Ensure bind9 directory exists
   ansible.builtin.file:
-    path: "{{ bind9_data_dir }}"
+    path: "{{ bind9_base_path }}"
     state: directory
+    owner: root
+    group: root
     mode: "0755"
-  when: bind9_enabled | bool
 
-- name: Render bind9 docker compose file
+- name: Copy docker compose file for bind9 registry
   ansible.builtin.template:
-    src: docker-compose.yml.j2
-    dest: "{{ bind9_compose_file }}"
+    src: "bind9-compose.yml.j2"
+    dest: "{{ bind9_base_path }}/docker-compose.yml"
+    owner: root
+    group: root
     mode: "0644"
-  when: bind9_enabled | bool
 
-- name: Apply bind9 compose project
+- name: Ensure bind9 base data directory exists
+  ansible.builtin.file:
+    path: "{{ bind9_data_full_path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Ensure bind9 required directories exist
+  ansible.builtin.file:
+    path: "{{ bind9_data_full_path }}/{{ item }}"
+    state: directory
+    owner: "101"
+    group: "101"
+    mode: "0755"
+  loop:
+    - data
+    - cache
+    - configs
+
+- name: Copy bind9 static configs
+  ansible.builtin.copy:
+    src: "bind9-configs/"
+    dest: "{{ bind9_data_full_path }}/configs"
+    owner: "101"
+    group: "101"
+    mode: "0755"
+    directory_mode: "0755"
+
+- name: Render named.conf.local with configured zones
+  ansible.builtin.template:
+    src: "named.conf.local.j2"
+    dest: "{{ bind9_data_full_path }}/configs/named.conf.local"
+    owner: "101"
+    group: "101"
+    mode: "0644"
+
+- name: Ensure zones directory exists
+  ansible.builtin.file:
+    path: "{{ bind9_data_full_path }}/configs/zones"
+    state: directory
+    owner: "101"
+    group: "101"
+    mode: "0755"
+
+- name: Generate bind9 zone files from DNS records
+  ansible.builtin.template:
+    src: "zone.db.j2"
+    dest: "{{ bind9_data_full_path }}/configs/zones/{{ item }}"
+    owner: "101"
+    group: "101"
+    mode: "0644"
+  loop: "{{ bind9_dns_zones }}"
+  loop_control:
+    label: "{{ item }}"
+  vars:
+    zone: "{{ item }}"
+    zone_serial: "{{ bind9_zone_serial }}"
+    zone_records: "{{ bind9_dns_records | selectattr('zone', 'equalto', item) | list }}"
+
+- name: Disable DNSStubListener in systemd-resolved
+  ansible.builtin.copy:
+    dest: /etc/systemd/resolved.conf.d/disable-stub.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Resolve]
+      DNSStubListener=no
+
+- name: Pull docker compose images
+  community.docker.docker_compose_v2_pull:
+    project_src: "{{ bind9_base_path }}"
+
+- name: Restart systemd-resolved
+  ansible.builtin.systemd:
+    name: systemd-resolved
+    state: restarted
+    enabled: true
+  changed_when: false
+
+- name: Deploy docker compose for bind9
   community.docker.docker_compose_v2:
-    project_src: "{{ bind9_compose_dir }}"
-    state: present
-  when: bind9_enabled | bool
-
-- name: Bind9 role scaffold note
-  ansible.builtin.debug:
-    msg: "Bind9 zone contents and initial private records are required before enabling this role."
-  when: not (bind9_enabled | bool)
+    project_src: "{{ bind9_base_path }}"

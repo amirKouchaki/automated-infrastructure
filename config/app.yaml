@@ -1,5 +1,10 @@
 domain: ${DOMAIN:-mumla.ir}
 
+dns:
+  zones:
+    - ${DOMAIN:-mumla.ir}
+    - homelab.local
+
 runtime:
   required_env:
     - PROXMOX_API_TOKEN_ID

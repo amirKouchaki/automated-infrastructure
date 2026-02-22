@@ -4,6 +4,9 @@
   become: true
   roles:
     - role: bind9
+      vars:
+        bind9_dns_zones: "{{ bind9_zones }}"
+        bind9_dns_records: "{{ dns_records }}"
 
 - name: Configure Nexus core service
   hosts: registry

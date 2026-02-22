@@ -10,6 +10,7 @@ vms:
       disk_profile: vm_drives
       ansible_groups: [bind9, dns, core]
       description: Internal DNS server
+      services: []
     - name: registry
       is_core: true
       vmid_offset: 1
@@ -20,6 +21,15 @@ vms:
       disk_profile: vm_drives
       ansible_groups: [registry, nexus, artifact_repo, core]
       description: Artifact repository host
+      services:
+        - name: nexus
+          enabled: true
+          type: internal
+          endpoints:
+            - name: ui
+              target_port: 8081
+              local_fqdn: registry.homelab.local
+              public_fqdn: registry.mumla.ir
 
   dmz:
     - name: dmz-rp-1
@@ -32,6 +42,7 @@ vms:
       disk_profile: vm_drives
       ansible_groups: [dmz_reverse_proxy, reverse_proxy, core]
       description: Reverse proxy for DMZ domains
+      services: []
 
   internal-ingress:
     - name: internal-proxy-1
@@ -44,6 +55,7 @@ vms:
       disk_profile: vm_drives
       ansible_groups: [internal_ingress, reverse_proxy, core]
       description: Reverse proxy for internal domains
+      services: []
 
   media:
     - name: homelab-essentials
@@ -56,3 +68,4 @@ vms:
       disk_profile: vm_drives
       ansible_groups: [media, jelly_fin, core]
       description: Jellyfin for movies
+      services: []
