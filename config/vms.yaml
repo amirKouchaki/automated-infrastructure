@@ -75,7 +75,7 @@ vms:
 
   media:
     - name: homelab-essentials
-      is_core: true
+      is_core: false
       vmid_offset: 0
       host_offset: 2
       cpu: 4
