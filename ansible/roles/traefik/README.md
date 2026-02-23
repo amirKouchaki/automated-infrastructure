@@ -20,6 +20,7 @@
 - Optional `traefik_routes` list to override what this role consumes
 - ACME DNS challenge inputs:
   - `traefik_acme_dns_challenge_provider` (default `arvancloud`)
+  - `traefik_acme_dns_challenge_resolvers` (default `["1.1.1.1:53", "8.8.8.8:53"]`)
   - `traefik_arvancloud_api_key` (rendered to compose `.env` as `ARVANCLOUD_API_KEY`)
   - `traefik_arvancloud_email` (used as ACME account email and exported in `.env`)
 - Optional Traefik overrides via `services[].params.traefik` and/or `services[].endpoints[].params.traefik`:

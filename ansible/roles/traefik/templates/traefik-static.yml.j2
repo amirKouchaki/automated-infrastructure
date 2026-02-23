@@ -31,4 +31,10 @@ certificatesResolvers:
       storage: "/etc/traefik/certs/{{ traefik_acme_storage_file }}"
       dnsChallenge:
         provider: "{{ traefik_acme_dns_challenge_provider }}"
+{% if (traefik_acme_dns_challenge_resolvers | default([])) | length > 0 %}
+        resolvers:
+{% for resolver in traefik_acme_dns_challenge_resolvers %}
+          - "{{ resolver }}"
+{% endfor %}
+{% endif %}
 {% endif %}
