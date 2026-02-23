@@ -1,0 +1,20 @@
+services:
+  {{ traefik_container_name }}:
+    image: "traefik:{{ traefik_image_tag }}"
+    container_name: "{{ traefik_container_name }}"
+    restart: unless-stopped
+    command:
+      - --configFile=/etc/traefik/traefik.yml
+    env_file:
+      - .env
+    ports:
+{% for binding in traefik_compose_port_bindings %}
+      - "{{ binding.published }}:{{ binding.target }}{% if (binding.protocol | default('tcp')) != 'tcp' %}/{{ binding.protocol | default('tcp') }}{% endif %}"
+{% endfor %}
+    volumes:
+      - "{{ traefik_data_relative_path }}/configs/traefik-static.yml:/etc/traefik/traefik.yml:ro"
+      - "{{ traefik_data_relative_path }}/dynamic:/etc/traefik/dynamic:ro"
+      - "{{ traefik_data_relative_path }}/certs:/etc/traefik/certs"
+{% if traefik_provider_docker_enabled | bool %}
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+{% endif %}

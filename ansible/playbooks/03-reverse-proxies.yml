@@ -3,4 +3,4 @@
   hosts: reverse_proxy
   become: true
   roles:
-    - role: reverse_proxy
+    - role: traefik

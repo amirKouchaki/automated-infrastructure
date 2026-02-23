@@ -1,0 +1,34 @@
+log:
+  level: "{{ traefik_log_level }}"
+
+accessLog: {{ traefik_accesslog_enabled | bool | lower }}
+
+api:
+  dashboard: {{ traefik_api_dashboard_enabled | bool | lower }}
+  insecure: {{ traefik_api_insecure | bool | lower }}
+
+entryPoints:
+{% for entrypoint_name, entrypoint in traefik_entrypoints.items() %}
+  {{ entrypoint_name }}:
+    address: "{{ entrypoint.address }}"
+{% endfor %}
+
+providers:
+  file:
+    directory: /etc/traefik/dynamic
+    watch: {{ traefik_provider_file_watch | bool | lower }}
+{% if traefik_provider_docker_enabled | bool %}
+  docker:
+    endpoint: unix:///var/run/docker.sock
+    exposedByDefault: {{ traefik_provider_docker_exposed_by_default | bool | lower }}
+{% endif %}
+
+{% if traefik_acme_enabled | bool %}
+certificatesResolvers:
+  {{ traefik_certificates_resolver_name }}:
+    acme:
+      email: "{{ traefik_arvancloud_email }}"
+      storage: "/etc/traefik/certs/{{ traefik_acme_storage_file }}"
+      dnsChallenge:
+        provider: "{{ traefik_acme_dns_challenge_provider }}"
+{% endif %}

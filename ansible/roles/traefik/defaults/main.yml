@@ -1,0 +1,44 @@
+traefik_base_path: /opt/traefik
+traefik_data_relative_path: ./_data
+traefik_data_full_path: "{{ traefik_base_path }}/_data"
+
+traefik_image_tag: v3.6.8
+traefik_container_name: traefik
+
+traefik_compose_port_bindings:
+  - published: 80
+    target: 80
+    protocol: tcp
+  - published: 443
+    target: 443
+    protocol: tcp
+
+traefik_log_level: INFO
+traefik_accesslog_enabled: true
+traefik_api_dashboard_enabled: true
+traefik_api_insecure: false
+
+traefik_provider_file_watch: true
+traefik_provider_docker_enabled: false
+traefik_provider_docker_exposed_by_default: false
+
+traefik_entrypoints:
+  web:
+    address: ":80"
+  websecure:
+    address: ":443"
+
+traefik_acme_enabled: true
+traefik_certificates_resolver_name: letsencrypt
+traefik_acme_storage_file: acme.json
+traefik_acme_dns_challenge_provider: arvancloud
+
+traefik_arvancloud_api_key: !vault |
+  $ANSIBLE_VAULT;1.2;AES256;traefik
+  34633139393431333435626338353531343865666163383739393636353963663631663663313636
+  3733393639353138346231363261383230306131653531650a613638333835313663323262386331
+  34613136613363343135376431616365343761353466336664666235636436653534383165313866
+  3739626663353933660a383932333137653537336161613831393038336235653435386534373437
+  63323762353561376339373234643137613935343637396434316561626432333639393162363831
+  6563656265653637663538636364366466633336653533643034
+traefik_arvancloud_email: amirkouchaki1@gmail.com

@@ -4,6 +4,13 @@
 
 - Use a dedicated virtual environment at `.venv-ansible` for Ansible tooling.
 - Avoid global Python package installation.
+- Use `ansible/ansible.cfg` as the default Ansible configuration.
+- `scripts/run-phase.sh` prefers root `ansible.cfg` when present and otherwise auto-falls back to `ansible/ansible.cfg`.
+- For direct `ansible-playbook` runs from repo root, set `ANSIBLE_CONFIG=ansible/ansible.cfg` (or use `make` targets, which handle it automatically).
+- Default vault identity expects `ansible/vault/nexus.txt` for Nexus vault decryption.
+- If you need interactive vault prompt for a specific run, pass `--ask-vault-pass` or override `ANSIBLE_VAULT_IDENTITY_LIST`.
+- Default callback is set to `stdout_callback = default` for broad Ansible compatibility.
+- SSH authentication defaults to your local `~/.ssh/config` and ssh-agent identities; set `ANSIBLE_PRIVATE_KEY_FILE` only when you need a one-off pinned key.
 
 ## Dependency Files
 
@@ -54,12 +61,13 @@ WireGuard key generation:
 - `nexus-config`: Nexus integration scaffold.
 - `bootstrap-hosts`: baseline host preparation role execution.
 - `core-services`: core infra services role execution.
-- `proxy-services`: reverse proxy role execution.
+- `proxy-services`: Traefik role execution.
 
 ## Notes
 
 - `scripts/run-phase.sh` auto-uses `.venv-ansible/bin/ansible-playbook` if available.
 - Local collection path `.ansible/collections` is used when present.
+- Ansible local temp and SSH control path are kept under repo-local `.ansible/` by `scripts/run-phase.sh`.
 - `generated/` is gitignored because render outputs can contain sensitive runtime data.
 - `router-config` exports generated admin client profile to `generated/wireguard/admin-vpn.conf`.
 - Admin WireGuard profile DNS is always set to `bind9` VM IP.

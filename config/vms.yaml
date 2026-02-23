@@ -30,7 +30,11 @@ vms:
               target_port: 8081
               local_fqdn: registry.homelab.local
               public_fqdn: registry.mumla.ir
-
+              params:
+                traefik:
+                  entry_points: [websecure]
+                  tls: true
+                  cert_resolver: letsencrypt
   dmz:
     - name: dmz-rp-1
       is_core: true
@@ -55,7 +59,19 @@ vms:
       disk_profile: vm_drives
       ansible_groups: [internal_ingress, reverse_proxy, core]
       description: Reverse proxy for internal domains
-      services: []
+      services:
+        - name: traefik
+          enabled: true
+          type: internal
+          endpoints:
+            - name: dashboard
+              public_fqdn: traefik.mumla.ir
+              params:
+                traefik:
+                  entry_points: [websecure]
+                  tls: true
+                  cert_resolver: letsencrypt
+                  service: api@internal
 
   media:
     - name: homelab-essentials

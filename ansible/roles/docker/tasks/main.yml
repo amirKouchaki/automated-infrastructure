@@ -54,11 +54,6 @@
     - config
     - daemon
 
-- name: Interpreter
-  ansible.builtin.import_tasks: interpreter.yml
-  tags:
-    - interpreter
-
 - name: Deployer user
   ansible.builtin.import_tasks: deployer_user.yml
   tags:

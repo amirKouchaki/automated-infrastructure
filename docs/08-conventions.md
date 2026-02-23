@@ -46,12 +46,29 @@
 
 - Generated Ansible inventory host vars must stay minimal: `ansible_host`, `ansible_user`.
 - VM metadata (`vmid`, `vlan_name`, `vlan_tag`, `is_core`, `ansible_groups`) belongs in `generated/metadata.json`, not inventory host vars.
+- Any `ansible_groups` value that exactly matches a host name is omitted from generated inventory groups to avoid Ansible group/host name collisions.
 
 ## Services Contract
 
 - Services are declared per VM under `config/vms.yaml` as `services[]`.
 - Each service defines `type` (`internal` or `dmz`) and `endpoints[]`.
-- Each endpoint defines `target_port`, `local_fqdn`, and optional `public_fqdn`.
+- Each endpoint always defines `name`.
+- Endpoint backend mode defines:
+  - `target_port`
+  - `local_fqdn`
+- Endpoint internal-service mode defines:
+  - `params.traefik.service` (for example `api@internal`)
+- `public_fqdn` controls public route exposure.
+- `params` remains optional and may include `params.traefik` for reverse proxy overrides.
+- Traefik generic tuning convention (service-level and/or endpoint-level):
+  - `params.traefik.entry_points` or `params.traefik.entrypoints`
+  - `params.traefik.tls`
+  - `params.traefik.cert_resolver`
+  - `params.traefik.service`
+  - `params.traefik.service_url`
+  - `params.traefik.domain`
+- Traefik route render rule:
+  - route file is generated only when endpoint is enabled and has `public_fqdn` (or `params.traefik.domain`).
 - Rendered global vars include one flattened `services` list in `generated/ansible/group_vars_all.yml`.
 - Rendered global vars also include `dns_records` and `bind9_zones` for Bind9.
 - Service/DNS roles consume generated `services`/DNS data.

@@ -13,6 +13,7 @@ This repository provides a phased, idempotent homelab automation workflow built 
 ## Key Rules
 
 - Generated files under `generated/` are rebuildable, may include sensitive runtime data, and are gitignored.
+- `ansible/ansible.cfg` is the default project Ansible config; `scripts/run-phase.sh` auto-selects it when root `ansible.cfg` is absent.
 - Terraform credentials are sourced from environment variables (`.env` or shell env), not vault files.
 - `ansible/vault/` is reserved for Ansible role/application secrets.
 - Terraform roots are isolated by phase.

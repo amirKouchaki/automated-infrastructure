@@ -47,6 +47,7 @@ def build_proxmox_auth_vars(proxmox: Dict[str, Any]) -> Dict[str, Any]:
 def build_inventory(normalized: Dict[str, Any]) -> Dict[str, Any]:
     hosts = normalized["vms"]
     ansible_user = normalized["defaults"]["sudo_user"]
+    host_names = {vm["name"] for vm in hosts}
     inventory: Dict[str, Any] = {
         "all": {
             "children": {},
@@ -67,6 +68,9 @@ def build_inventory(normalized: Dict[str, Any]) -> Dict[str, Any]:
         children[vlan_group]["hosts"][vm_name] = host_vars
 
         for group_name in vm["ansible_groups"]:
+            # Avoid Ansible warning: "Found both group and host with same name".
+            if group_name in host_names:
+                continue
             children.setdefault(group_name, {"hosts": {}})
             children[group_name]["hosts"][vm_name] = host_vars
 

@@ -25,8 +25,4 @@ common_packages:
 common_passwordless_sudoers:
   - ubuntu
 
-common_authorized_users_ssh_keys:
-  - user: ubuntu
-    ssh_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILTsAlZDiGmBv0SMBIySNl2IsMJ1M1xb3vvjdVKfUJiV amirkouchaki1@gmail.com
-
 common_apt_mirror_uri: http://mirror.arvancloud.ir/ubuntu

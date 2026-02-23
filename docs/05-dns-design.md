@@ -37,9 +37,23 @@
 - Optional per-service fields:
   - `enabled` (default `true`)
   - `params` map
+  - `params.traefik` map for reverse proxy behavior overrides (optional)
 - Required per-endpoint fields:
   - `name`
   - `target_port`
   - `local_fqdn`
 - Optional per-endpoint fields:
   - `public_fqdn`
+
+## Reverse Proxy Override Model
+
+- Traefik role generates baseline routes from flattened `services`.
+- Keep role generic: do not add app-name-specific hardcoded modes/templates.
+- Generic defaults come from role vars (`traefik_generic_entrypoints`, TLS, resolver, scheme).
+- Optional per-service generic overrides are read from `services[].params.traefik`:
+  - `entry_points` / `entrypoints`
+  - `tls`
+  - `cert_resolver`
+  - `scheme`
+  - `service_url`
+  - `domain`

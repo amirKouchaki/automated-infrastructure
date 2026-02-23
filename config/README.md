@@ -51,12 +51,20 @@ Service model note:
 - Optional per-service fields:
   - `enabled` (default `true`)
   - `params` (optional map for service metadata consumed by DNS/proxy workflows)
+  - `params.traefik` (optional reverse proxy tuning map)
 - Required per-endpoint fields:
   - `name`
-  - `target_port`
-  - `local_fqdn`
+  - Backend mode:
+    - `target_port`
+    - `local_fqdn`
+  - Internal-service mode (Traefik-only):
+    - `params.traefik.service` (for example `api@internal`)
 - Optional per-endpoint fields:
   - `public_fqdn` (optional; when set, it resolves to the proxy selected by service `type`)
+  - `params` (optional endpoint-specific overrides; merged over service-level `params`)
+- Public exposure rule:
+  - Traefik routes are rendered only for endpoints with `public_fqdn` (or explicit `params.traefik.domain`).
+  - `local_fqdn` is backend-only and does not expose a route by itself.
 - Render flattens per-VM services into one generated list `services` in `generated/ansible/group_vars_all.yml`.
 - Render also generates `dns_records` and `bind9_zones` for Bind9.
 - Bind9 zones come from `dns.zones` in `app.yaml` and are passed via generated vars/playbook.

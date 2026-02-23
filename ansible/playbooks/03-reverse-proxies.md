@@ -6,17 +6,20 @@
 
 ## Roles Invoked
 
-- `reverse_proxy`
+- `traefik`
 
 ## Variables Required
 
-- `reverse_proxy_enabled`
-- User-provided Traefik role specifics/templates
+- `services` endpoint rows from `generated/ansible/group_vars_all.yml`
+- Optional overrides under `services[].params.traefik`
 
 ## What It Changes
 
-- Baseline scaffold only (no proxy deployment by default)
+- Deploys Traefik compose stack on `reverse_proxy` hosts
+- Generates Traefik dynamic route files under `/opt/traefik/_data/dynamic/*.yml`
+- Renders one dynamic file per endpoint row
 
 ## What It Does Not Change
 
-- Traefik routing rules, TLS, middleware, and service mapping
+- Application-specific hardcoded presets in role code (for example Nextcloud-only mode)
+- DNS source-of-truth or service ownership model

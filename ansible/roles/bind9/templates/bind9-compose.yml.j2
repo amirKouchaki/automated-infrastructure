@@ -5,7 +5,7 @@ services:
     ports:
       - 53:53/udp
     volumes:
-      - {{ bind9_data_relative_path }}/configs:/etc/bind/
-      - {{ bind9_data_relative_path }}/cache:/var/cache/bind
-      - {{ bind9_data_relative_path }}/data:/var/lib/bind
+      - "{{ bind9_data_relative_path }}/configs:/etc/bind/"
+      - "{{ bind9_data_relative_path }}/cache:/var/cache/bind"
+      - "{{ bind9_data_relative_path }}/data:/var/lib/bind"
     restart: unless-stopped

@@ -1,0 +1,89 @@
+---
+- name: Ensure Traefik base directory exists
+  ansible.builtin.file:
+    path: "{{ traefik_base_path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Ensure Traefik data/config directories exist
+  ansible.builtin.file:
+    path: "{{ traefik_data_full_path }}/{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - certs
+    - configs
+    - dynamic
+
+- name: Ensure ACME storage file permissions
+  ansible.builtin.file:
+    path: "{{ traefik_data_full_path }}/certs/{{ traefik_acme_storage_file }}"
+    state: touch
+    owner: root
+    group: root
+    mode: "0600"
+  when:
+    - traefik_acme_enabled | bool
+
+- name: Render Traefik compose env file
+  ansible.builtin.template:
+    src: .env.j2
+    dest: "{{ traefik_base_path }}/.env"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Render Traefik compose file
+  ansible.builtin.template:
+    src: traefik-compose.yml.j2
+    dest: "{{ traefik_base_path }}/docker-compose.yml"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Render Traefik static config
+  ansible.builtin.template:
+    src: traefik-static.yml.j2
+    dest: "{{ traefik_data_full_path }}/configs/traefik-static.yml"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Select services used by Traefik template rendering
+  ansible.builtin.set_fact:
+    traefik_render_services: "{{ traefik_routes | default(services | default([])) }}"
+
+- name: Render generated dynamic route per endpoint
+  ansible.builtin.template:
+    src: traefik-dynamic-endpoint.yml.j2
+    dest: "{{ traefik_data_full_path }}/dynamic/{{ endpoint_file_name }}.yml"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ traefik_render_services }}"
+  vars:
+    traefik_endpoint: "{{ item }}"
+    endpoint_traefik_config: "{{ (item.params | default({})).get('traefik', {}) }}"
+    endpoint_domain: "{{ endpoint_traefik_config.get('domain', item.public_fqdn | default('')) }}"
+    endpoint_file_name: >-
+      {{
+        (item.service_name ~ "-" ~ item.endpoint_name)
+        | lower
+        | regex_replace('[^a-z0-9-]', '-')
+      }}
+  when:
+    - item.enabled | default(true) | bool
+    - endpoint_domain | string | length > 0
+    - item.public_target_vm is not defined or item.public_target_vm == inventory_hostname
+
+- name: Pull Traefik images
+  community.docker.docker_compose_v2_pull:
+    project_src: "{{ traefik_base_path }}"
+
+- name: Deploy Traefik compose project
+  community.docker.docker_compose_v2:
+    project_src: "{{ traefik_base_path }}"

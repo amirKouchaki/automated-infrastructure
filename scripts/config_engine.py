@@ -1067,6 +1067,29 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                         issues.errors.append(f"{endpoint_path} must be an object")
                         continue
 
+                    endpoint_params = endpoint_obj.get("params", {})
+                    if endpoint_params is None:
+                        endpoint_params = {}
+                    if not isinstance(endpoint_params, dict):
+                        issues.errors.append(
+                            f"{endpoint_path}.params must be an object when provided"
+                        )
+                        endpoint_params = {}
+
+                    merged_endpoint_params: Dict[str, Any] = {}
+                    if params:
+                        merged_endpoint_params = _deep_merge(merged_endpoint_params, params)
+                    if endpoint_params:
+                        merged_endpoint_params = _deep_merge(
+                            merged_endpoint_params, endpoint_params
+                        )
+                    traefik_endpoint_params = merged_endpoint_params.get("traefik", {})
+                    has_internal_service_ref = (
+                        isinstance(traefik_endpoint_params, dict)
+                        and isinstance(traefik_endpoint_params.get("service"), str)
+                        and bool(traefik_endpoint_params.get("service").strip())
+                    )
+
                     endpoint_name = _ensure_non_empty_string(
                         endpoint_obj.get("name"),
                         f"{endpoint_path}.name",
@@ -1122,20 +1145,22 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                         if parsed_public:
                             public_fqdn, public_host, public_zone = parsed_public
 
-                    if (
-                        endpoint_name
-                        and target_port is not None
+                    has_backend_fields = (
+                        target_port is not None
                         and local_fqdn is not None
                         and local_host is not None
                         and local_zone is not None
-                    ):
+                    )
+
+                    if endpoint_name and (has_backend_fields or has_internal_service_ref):
                         normalized_endpoint: Dict[str, Any] = {
                             "name": endpoint_name,
-                            "target_port": target_port,
-                            "local_fqdn": local_fqdn,
-                            "local_host": local_host,
-                            "local_zone": local_zone,
                         }
+                        if has_backend_fields:
+                            normalized_endpoint["target_port"] = target_port
+                            normalized_endpoint["local_fqdn"] = local_fqdn
+                            normalized_endpoint["local_host"] = local_host
+                            normalized_endpoint["local_zone"] = local_zone
                         if (
                             public_fqdn is not None
                             and public_host is not None
@@ -1144,7 +1169,13 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                             normalized_endpoint["public_fqdn"] = public_fqdn
                             normalized_endpoint["public_host"] = public_host
                             normalized_endpoint["public_zone"] = public_zone
+                        if endpoint_params:
+                            normalized_endpoint["params"] = endpoint_params
                         normalized_endpoints.append(normalized_endpoint)
+                    elif endpoint_name:
+                        issues.errors.append(
+                            f"{endpoint_path} must define either backend fields (target_port + local_fqdn) or params.traefik.service"
+                        )
 
                 if service_name and service_type and normalized_endpoints:
                     normalized_service: Dict[str, Any] = {
@@ -1269,15 +1300,24 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                     "enabled": service["enabled"],
                     "service_type": service["type"],
                     "endpoint_name": endpoint["name"],
-                    "target_port": endpoint["target_port"],
-                    "local_fqdn": endpoint["local_fqdn"],
-                    "local_zone": endpoint["local_zone"],
-                    "local_host": endpoint["local_host"],
                     "vm_name": vm["name"],
                     "vm_ip": vm["ip"],
                 }
+                if endpoint.get("target_port") is not None:
+                    flattened["target_port"] = endpoint["target_port"]
+                if endpoint.get("local_fqdn") is not None:
+                    flattened["local_fqdn"] = endpoint["local_fqdn"]
+                if endpoint.get("local_zone") is not None:
+                    flattened["local_zone"] = endpoint["local_zone"]
+                if endpoint.get("local_host") is not None:
+                    flattened["local_host"] = endpoint["local_host"]
+                merged_params: Dict[str, Any] = {}
                 if service.get("params"):
-                    flattened["params"] = service["params"]
+                    merged_params = _deep_merge(merged_params, service["params"])
+                if endpoint.get("params"):
+                    merged_params = _deep_merge(merged_params, endpoint["params"])
+                if merged_params:
+                    flattened["params"] = merged_params
 
                 public_target_ip: str | None = None
                 public_target_vm: str | None = None
@@ -1303,13 +1343,18 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                     continue
 
                 service_key = f"{vm['name']}.{service['name']}.{endpoint['name']}"
-                _append_dns_record(
-                    endpoint["local_fqdn"],
-                    endpoint["local_zone"],
-                    endpoint["local_host"],
-                    vm["ip"],
-                    f"{service_key}.local",
-                )
+                if (
+                    endpoint.get("local_fqdn") is not None
+                    and endpoint.get("local_zone") is not None
+                    and endpoint.get("local_host") is not None
+                ):
+                    _append_dns_record(
+                        endpoint["local_fqdn"],
+                        endpoint["local_zone"],
+                        endpoint["local_host"],
+                        vm["ip"],
+                        f"{service_key}.local",
+                    )
 
                 if (
                     endpoint.get("public_fqdn") is not None

@@ -24,9 +24,9 @@ services:
       timeout: 10s
       retries: 5
     volumes:
-      - {{ nexus_data_relative_path }}/data:/nexus-data
-      - {{ nexus_data_relative_path }}/configs/nexus.properties:/nexus-data/etc/nexus.properties:ro
-      - {{ nexus_data_relative_path }}/configs/nexus.secrets.json:/nexus-data/etc/nexus.secrets.json:ro
+      - "{{ nexus_data_relative_path }}/data:/nexus-data"
+      - "{{ nexus_data_relative_path }}/configs/nexus.properties:/nexus-data/etc/nexus.properties:ro"
+      - "{{ nexus_data_relative_path }}/configs/nexus.secrets.json:/nexus-data/etc/nexus.secrets.json:ro"
     expose:
       - "8081"
       - "8082"

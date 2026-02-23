@@ -111,10 +111,27 @@ write_router_config_artifacts() {
 ansible_run() {
   local playbook="$1"
   local ansible_playbook_bin="${ANSIBLE_PLAYBOOK_BIN:-ansible-playbook}"
+  local root_ansible_config="${repo_root}/ansible.cfg"
+  local repo_ansible_config="${repo_root}/ansible/ansible.cfg"
 
   if [[ -x "${repo_root}/.venv-ansible/bin/ansible-playbook" ]]; then
     ansible_playbook_bin="${repo_root}/.venv-ansible/bin/ansible-playbook"
   fi
+
+  # Prefer explicit root config when present, otherwise fall back to ansible/ansible.cfg.
+  if [[ -z "${ANSIBLE_CONFIG:-}" ]]; then
+    if [[ -f "${root_ansible_config}" ]]; then
+      export ANSIBLE_CONFIG="${root_ansible_config}"
+    elif [[ -f "${repo_ansible_config}" ]]; then
+      export ANSIBLE_CONFIG="${repo_ansible_config}"
+    fi
+  fi
+
+  # Keep local temp inside repo to avoid home-directory permission variance.
+  export ANSIBLE_LOCAL_TEMP="${repo_root}/.ansible/tmp"
+  mkdir -p "${ANSIBLE_LOCAL_TEMP}"
+  export ANSIBLE_SSH_CONTROL_PATH_DIR="${repo_root}/.ansible/cp"
+  mkdir -p "${ANSIBLE_SSH_CONTROL_PATH_DIR}"
 
   if [[ -d "${repo_root}/.ansible/collections" ]]; then
     export ANSIBLE_COLLECTIONS_PATH="${repo_root}/.ansible/collections"

@@ -1,0 +1,44 @@
+{% set endpoint = traefik_endpoint %}
+{% set traefik_config = (endpoint.params | default({})).traefik | default({}) %}
+{% set router_name = ((endpoint.route_name | default(endpoint.service_name ~ "-" ~ endpoint.endpoint_name)) | lower | regex_replace("[^a-z0-9-]", "-")) %}
+{% set endpoint_domain = traefik_config.get("domain", endpoint.public_fqdn | default("")) %}
+{% set endpoint_entry_points = traefik_config.get("entry_points", traefik_config.get("entrypoints", ["web"])) %}
+{% if endpoint_entry_points is string %}
+{% set endpoint_entry_points = [endpoint_entry_points] %}
+{% endif %}
+{% set endpoint_tls_enabled = traefik_config.get("tls", false) %}
+{% set endpoint_cert_resolver = traefik_config.get("cert_resolver", "") %}
+{% set endpoint_service_ref = traefik_config.get("service", router_name) %}
+{% set endpoint_backend_host = endpoint.get("local_fqdn", endpoint.get("vm_ip", "")) %}
+{% set endpoint_target_port = endpoint.get("target_port") %}
+{% set endpoint_default_url = "" %}
+{% if endpoint_backend_host | string | length > 0 and endpoint_target_port is not none %}
+{% set endpoint_default_url = "http://" ~ endpoint_backend_host ~ ":" ~ (endpoint_target_port | string) %}
+{% endif %}
+{% set endpoint_url = traefik_config.get("service_url", endpoint_default_url) %}
+{% set endpoint_use_cert_resolver = (endpoint_cert_resolver | string | length > 0) and (traefik_acme_enabled | bool) %}
+http:
+  routers:
+    {{ router_name }}:
+      rule: "Host(`{{ endpoint_domain }}`)"
+      entryPoints:
+{% for entry_point in endpoint_entry_points %}
+        - "{{ entry_point }}"
+{% endfor %}
+      service: "{{ endpoint_service_ref }}"
+{% if endpoint_tls_enabled | bool or endpoint_cert_resolver | string | length > 0 %}
+{% if endpoint_use_cert_resolver %}
+      tls:
+        certResolver: "{{ endpoint_cert_resolver }}"
+{% else %}
+      tls: {}
+{% endif %}
+{% endif %}
+
+{% if endpoint_service_ref == router_name %}
+  services:
+    {{ router_name }}:
+      loadBalancer:
+        servers:
+          - url: "{{ endpoint_url }}"
+{% endif %}
