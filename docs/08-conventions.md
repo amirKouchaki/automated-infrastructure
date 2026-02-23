@@ -3,7 +3,10 @@
 ## Naming
 
 - VM names are globally unique.
-- Registry host DNS name is `registry.mumla.ir` and is defined in `config/vms.yaml` service entries.
+- Nexus-related public DNS names are host-based and defined in `config/vms.yaml` service entries:
+  - `registry.mumla.ir` (Nexus UI)
+  - `apt.mumla.ir` (APT proxy endpoint)
+  - `docker.mumla.ir` (Docker mirror endpoint)
 
 ## VMID Rules
 

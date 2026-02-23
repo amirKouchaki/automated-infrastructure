@@ -16,7 +16,9 @@ module "linux_vm" {
   cpu                 = each.value.cpu
   memory              = each.value.memory
   clone_template_name = var.linux_template
-  dns_servers         = var.default_dns_servers
+  dns_servers = (
+    contains(each.value.ansible_groups, "bind9") || contains(each.value.ansible_groups, "nexus")
+  ) ? var.default_dns_servers : [var.bind9_dns_server]
   ip                  = "${each.value.ip}/24"
   gateway             = each.value.gateway
   sudo_user           = var.sudo_user

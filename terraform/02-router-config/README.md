@@ -9,6 +9,9 @@
 - Apply static WAN IP baseline.
 - Enforce internet egress only for configured `internet_enabled_vlans`.
 - Keep `forward` chain deny-by-default with explicit allow rules only (including optional inter-VLAN allow-list).
+- Allow all non-`infra` VLANs to reach bind9 over TCP/UDP 53.
+- Allow all non-`infra`/non-`internal-ingress` VLANs to reach internal ingress over TCP 443.
+- Allow `internal-ingress` VLAN to reach Nexus backend ports in `infra` derived from enabled Nexus service endpoints (for example `8081`, `5001`).
 - Create L2TP client `external-vpn` for policy-routed traffic.
 - Create admin WireGuard interface + peer for full internal admin access.
 - Load Iran CIDRs into RouterOS address lists and exclude them from VPN policy routing.

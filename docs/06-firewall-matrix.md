@@ -6,6 +6,9 @@
 - Drop invalid traffic
 - Allow internet egress only from `internet_enabled_vlans`
 - Allow inter-VLAN traffic only when explicitly present in `inter_vlan_allow_matrix`
+- Allow non-`infra` VLANs to reach bind9 on TCP/UDP 53
+- Allow non-`infra`/non-`internal-ingress` VLANs to reach internal ingress on TCP 443
+- Allow internal ingress to infra Nexus backend ports derived from enabled Nexus service endpoints (for example `8081`, `5001`)
 - Allow WireGuard handshake on WAN for admin VPN
 - Allow admin-vpn ingress for router management and managed-network forwarding
 - Default drop forward chain (enforces deny-by-default for non-allowed inter-VLAN and egress flows)

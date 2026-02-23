@@ -2,11 +2,14 @@
 
 ## Target Groups
 
+- `bind9:nexus` (bootstrap seed pass)
 - `bind9`
 - `registry`
 
 ## Roles Invoked
 
+- `common`
+- `docker`
 - `bind9`
 - `nexus`
 
@@ -21,11 +24,14 @@
 
 ## What It Changes
 
+- Runs seed bootstrap (`common` + `docker`) on `bind9` and `registry`
 - Renders bind9 compose stack and zone records from VM-declared services
 - Renders nexus compose stack under `/opt/nexus` using role-owned defaults/variables
+- Publishes Nexus UI (`8081`) and Docker group connector (`5001`) ports for internal ingress routing
 - Starts core service compose projects
 
 ## What It Does Not Change
 
 - Service ownership model (source remains `config/vms.yaml` per VM)
-- Nexus repos/users/policies (user input required)
+- Nexus repository provisioning (managed in Terraform phase `05-nexus-config`)
+- Nexus users/roles/policies

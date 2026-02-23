@@ -72,6 +72,54 @@ resource "routeros_ip_firewall_filter" "forward_inter_vlan_allowlist" {
   comment       = "Allow user-approved segment flow (${each.value.comment})"
 }
 
+# Allow all non-infra segments to query bind9 over UDP/53.
+resource "routeros_ip_firewall_filter" "forward_non_infra_to_bind9_udp53" {
+  chain             = "forward"
+  action            = "accept"
+  in_interface_list = routeros_interface_list.non_infra_segments.name
+  out_interface     = var.vlan_definitions["infra"].interface_name
+  protocol          = "udp"
+  dst_port          = "53"
+  dst_address       = var.wireguard_admin_dns_server
+  comment           = "Allow non-infra segments to bind9 DNS (UDP/53)"
+}
+
+# Allow all non-infra segments to query bind9 over TCP/53.
+resource "routeros_ip_firewall_filter" "forward_non_infra_to_bind9_tcp53" {
+  chain             = "forward"
+  action            = "accept"
+  in_interface_list = routeros_interface_list.non_infra_segments.name
+  out_interface     = var.vlan_definitions["infra"].interface_name
+  protocol          = "tcp"
+  dst_port          = "53"
+  dst_address       = var.wireguard_admin_dns_server
+  comment           = "Allow non-infra segments to bind9 DNS (TCP/53)"
+}
+
+# Allow all non-infra/non-ingress segments to reach internal ingress over HTTPS.
+resource "routeros_ip_firewall_filter" "forward_non_infra_to_internal_ingress_https" {
+  chain             = "forward"
+  action            = "accept"
+  in_interface_list = routeros_interface_list.non_infra_non_ingress_segments.name
+  out_interface     = var.vlan_definitions["internal-ingress"].interface_name
+  protocol          = "tcp"
+  dst_port          = "443"
+  comment           = "Allow non-infra/non-ingress segments to internal ingress HTTPS"
+}
+
+# Allow internal-ingress reverse proxy traffic to nexus backends in infra.
+resource "routeros_ip_firewall_filter" "forward_internal_ingress_to_nexus_infra_ports" {
+  for_each = toset([for port in var.nexus_infra_tcp_ports : tostring(port)])
+
+  chain         = "forward"
+  action        = "accept"
+  in_interface  = var.vlan_definitions["internal-ingress"].interface_name
+  out_interface = var.vlan_definitions["infra"].interface_name
+  protocol      = "tcp"
+  dst_port      = each.value
+  comment       = "Allow internal ingress to nexus infra port ${each.value}"
+}
+
 # Allow internet-enabled VLAN segments to use direct WAN egress.
 resource "routeros_ip_firewall_filter" "forward_enabled_segments_to_wan" {
   chain             = "forward"
@@ -108,6 +156,19 @@ resource "routeros_move_items" "forward_filter_order" {
     [
       for key in sort(keys(routeros_ip_firewall_filter.forward_inter_vlan_allowlist)) :
       routeros_ip_firewall_filter.forward_inter_vlan_allowlist[key].id
+    ],
+    [
+      routeros_ip_firewall_filter.forward_non_infra_to_bind9_udp53.id
+    ],
+    [
+      routeros_ip_firewall_filter.forward_non_infra_to_bind9_tcp53.id
+    ],
+    [
+      routeros_ip_firewall_filter.forward_non_infra_to_internal_ingress_https.id
+    ],
+    [
+      for key in sort(keys(routeros_ip_firewall_filter.forward_internal_ingress_to_nexus_infra_ports)) :
+      routeros_ip_firewall_filter.forward_internal_ingress_to_nexus_infra_ports[key].id
     ],
     [
       routeros_ip_firewall_filter.forward_enabled_segments_to_wan.id,

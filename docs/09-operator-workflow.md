@@ -35,6 +35,11 @@ Required `.env` values before `router-config`:
 - `WIREGUARD_ADMIN_CLIENT_PRIVATE_KEY`
 - `WIREGUARD_ADMIN_CLIENT_PUBLIC_KEY`
 
+Required `.env` values before `nexus-config`:
+
+- `NEXUS_ADMIN_PASSWORD`
+- `NEXUS_ADMIN_USERNAME` (optional, defaults to `admin`)
+
 WireGuard key generation:
 
 - Run `make key-generate` to generate and write stable key env lines into `.env`.
@@ -46,11 +51,19 @@ WireGuard key generation:
 ## Phase Commands
 
 - Terraform:
-  - `make infra-stage1` then manual checkpoint, then `make infra-stage2`
+  - `make router-vm` then manual checkpoint
+  - `make router-config`
+  - `make core-vms`
+  - `make segmented-vms`
+  - `make nexus-config` after `make core-services` and `make proxy-services`
   - granular: `make router-vm`, `make router-config`, `make core-vms`, `make segmented-vms`, `make nexus-config`
-  - `make infra` remains a compatibility target for stage1 + checkpoint reminder
-- Ansible: `make ansible` (or granular `make bootstrap-hosts`, `make core-services`, `make proxy-services`)
-- Legacy aliases still available for transition: `tf01..tf05`, `ansible-bootstrap`, `ansible-core`, `ansible-proxies`
+- Ansible:
+  - `make core-services`
+  - `make proxy-services`
+  - `make nexus-config`
+  - `make bootstrap-clients`
+  - `make ansible` runs full service sequencing (`core-services -> proxy-services -> nexus-config -> bootstrap-clients`)
+- Legacy aliases still available for transition: `tf01..tf05`, `ansible-bootstrap`, `ansible-seed`, `ansible-core`, `ansible-clients`, `ansible-proxies`
 
 ## Human-Readable Phase Names
 
@@ -58,10 +71,10 @@ WireGuard key generation:
 - `router-config`: apply RouterOS baseline networking.
 - `core-vms`: create core Linux VMs (`is_core: true`).
 - `segmented-vms`: create non-core Linux VMs (`is_core: false`).
-- `nexus-config`: Nexus integration scaffold.
-- `bootstrap-hosts`: baseline host preparation role execution.
-- `core-services`: core infra services role execution.
-- `proxy-services`: Traefik role execution.
+- `nexus-config`: configure Nexus apt/docker repositories and connectors.
+- `core-services`: baseline seed host preparation + core infra service deployment for `bind9` + `nexus`.
+- `bootstrap-clients`: apply bind9 DNS to all client hosts; non-proxy hosts use Nexus mirrors while reverse-proxy hosts keep Arvan mirrors.
+- `proxy-services`: reverse-proxy host preparation (`common` + `docker`) plus Traefik role execution.
 
 ## Notes
 

@@ -8,7 +8,7 @@ This repository provides a phased, idempotent homelab automation workflow built 
 2. `02-router-config` - RouterOS interface/VLAN/NAT/firewall baseline configuration
 3. `03-core-vms` - Linux VMs marked `is_core: true` in `config/vms.yaml`
 4. `04-segmented-vms` - Linux VMs marked `is_core: false` in `config/vms.yaml`
-5. `05-nexus-config` - Nexus provider wiring scaffold
+5. `05-nexus-config` - Nexus apt/docker repository configuration
 
 ## Key Rules
 
@@ -35,10 +35,15 @@ This repository provides a phased, idempotent homelab automation workflow built 
 4. Run `make key-generate` to write WireGuard key values into `.env` (it prompts before overwriting existing keys).
 5. Run `make validate`.
 6. Run `make render`.
-7. Run `make infra-stage1` (`router-vm` only).
+7. Run `make router-vm`.
 8. Perform manual router bootstrap checkpoint (discover DHCP IP if needed).
-9. Run `make infra-stage2` (`router-config -> core-vms -> segmented-vms -> nexus-config`).
-10. Run `make ansible` (`bootstrap-hosts -> core-services -> proxy-services`).
+9. Run `make router-config`.
+10. Run `make core-vms`.
+11. Run `make segmented-vms`.
+12. Run `make core-services` (bootstrap `bind9` + `nexus`, then deploy their services).
+13. Run `make proxy-services` (applies `common` + `docker` + `traefik` on reverse-proxy hosts and renders Traefik routes for registry/apt/docker hostnames).
+14. Run `make nexus-config` (configure Nexus apt/docker repositories through Nexus UI endpoint).
+15. Run `make bootstrap-clients` (switch non-proxy hosts to bind9+nexus mirrors; keep reverse-proxy hosts on Arvan mirrors with bind9 DNS).
 
 Router bootstrap note:
 
@@ -49,6 +54,7 @@ Router bootstrap note:
 - RouterOS Terraform provider uses REST transport (`ROUTEROS_PROVIDER_SCHEME` and `ROUTEROS_PROVIDER_PORT`), not WinBox protocol.
 - `router-config` requires L2TP policy-routing env values: `L2TP_SERVER`, `L2TP_USER`, `L2TP_PASSWORD`, `L2TP_SHARED_SECRET`.
 - `router-config` requires WireGuard admin key pair values (written by `make key-generate`).
+- `nexus-config` requires `NEXUS_ADMIN_PASSWORD` and optional `NEXUS_ADMIN_USERNAME` in `.env`.
 - WireGuard endpoint is always `routeros.static_host_ip` and port is fixed to `51820`.
 - Admin WireGuard subnet defaults are `10.80.0.1/24` (router) and `10.80.0.2/32` (peer).
 - Admin WireGuard client DNS is fixed to the `bind9` VM IP.
@@ -60,13 +66,17 @@ Router bootstrap note:
 - `make setup` prepares local Ansible tooling in `.venv-ansible`.
 - `make validate` validates config inputs.
 - `make render` regenerates all `generated/` artifacts.
-- `make infra-stage1` runs only Terraform phase 01.
-- `make infra-stage2` runs Terraform phases 02-05.
-- `make infra` is a compatibility alias for stage1 + manual checkpoint reminder.
-- `make ansible` runs Ansible phases in strict order.
-- `make all` runs `validate + render + infra` and stops at manual checkpoint.
+- `make router-vm` runs Terraform phase 01.
+- `make router-config` runs Terraform phase 02.
+- `make core-vms` runs Terraform phase 03.
+- `make segmented-vms` runs Terraform phase 04.
+- `make core-services` bootstraps seed hosts and deploys bind9+nexus services.
+- `make bootstrap-clients` bootstraps non-proxy Linux hosts with bind9+nexus mirrors, while reverse-proxy hosts keep Arvan apt/docker mirrors and use bind9 DNS.
+- `make proxy-services` applies `common` + `docker` + `traefik` roles on reverse-proxy hosts.
+- `make ansible` runs service sequencing in strict order (`core-services -> proxy-services -> nexus-config -> bootstrap-clients`).
+- `make all` runs `validate + render`.
 - `make key-generate` generates and writes stable WireGuard server/client key pairs into `.env`.
-- Legacy aliases still work: `tf01..tf05`, `ansible-bootstrap`, `ansible-core`, `ansible-proxies`.
+- Legacy aliases still work: `tf01..tf05`, `ansible-bootstrap`, `ansible-seed`, `ansible-core`, `ansible-clients`, `ansible-proxies`.
 
 ## Documentation Contract
 

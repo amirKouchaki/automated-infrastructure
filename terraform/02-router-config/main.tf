@@ -50,6 +50,36 @@ resource "routeros_interface_list" "internet_enabled_segments" {
   comment = "VLAN segments explicitly allowed to access internet egress"
 }
 
+resource "routeros_interface_list" "non_infra_segments" {
+  name    = "non-infra-segments"
+  comment = "All managed VLAN segments except infra"
+}
+
+resource "routeros_interface_list_member" "non_infra_segments" {
+  for_each = setsubtract(
+    toset(keys(var.vlan_definitions)),
+    toset(["infra"]),
+  )
+
+  interface = routeros_interface_vlan.vlans[each.value].name
+  list      = routeros_interface_list.non_infra_segments.name
+}
+
+resource "routeros_interface_list" "non_infra_non_ingress_segments" {
+  name    = "non-infra-non-ingress-segments"
+  comment = "All managed VLAN segments except infra and internal-ingress"
+}
+
+resource "routeros_interface_list_member" "non_infra_non_ingress_segments" {
+  for_each = setsubtract(
+    toset(keys(var.vlan_definitions)),
+    toset(["infra", "internal-ingress"]),
+  )
+
+  interface = routeros_interface_vlan.vlans[each.value].name
+  list      = routeros_interface_list.non_infra_non_ingress_segments.name
+}
+
 resource "routeros_interface_list_member" "internet_enabled_segments" {
   for_each  = toset(var.internet_enabled_vlans)
   interface = routeros_interface_vlan.vlans[each.value].name

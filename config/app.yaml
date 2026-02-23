@@ -3,7 +3,7 @@ domain: ${DOMAIN:-mumla.ir}
 dns:
   zones:
     - ${DOMAIN:-mumla.ir}
-    - homelab.local
+    - homelab.arpa
 
 runtime:
   required_env:
@@ -18,3 +18,4 @@ runtime:
     - WIREGUARD_ADMIN_SERVER_PUBLIC_KEY
     - WIREGUARD_ADMIN_CLIENT_PRIVATE_KEY
     - WIREGUARD_ADMIN_CLIENT_PUBLIC_KEY
+    - NEXUS_ADMIN_PASSWORD

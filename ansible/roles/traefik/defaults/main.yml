@@ -13,7 +13,7 @@ traefik_compose_port_bindings:
     target: 443
     protocol: tcp
 
-traefik_log_level: INFO
+traefik_log_level: WARN
 traefik_accesslog_enabled: true
 traefik_api_dashboard_enabled: true
 traefik_api_insecure: false

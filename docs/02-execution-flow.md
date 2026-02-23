@@ -8,10 +8,15 @@
 4. Generate admin WireGuard key pairs: `make key-generate`.
 5. Validate config: `make validate`.
 6. Run render pipeline: `make render`.
-7. Apply Terraform stage 1 only: `make infra-stage1`.
+7. Apply Terraform phase 01: `make router-vm`.
 8. Perform manual router bootstrap checkpoint.
-9. Apply Terraform stage 2: `make infra-stage2`.
-10. Run Ansible playbooks in strict order: `make ansible`.
+9. Apply Terraform phase 02: `make router-config`.
+10. Apply Terraform phase 03: `make core-vms`.
+11. Apply Terraform phase 04: `make segmented-vms`.
+12. Bootstrap and deploy core services (bind9+nexus): `make core-services`.
+13. Deploy reverse proxies (`common` + `docker` + `traefik`): `make proxy-services`.
+14. Configure Nexus repositories through Nexus UI endpoint: `make nexus-config`.
+15. Bootstrap remaining Linux hosts: non-proxy hosts use bind9+nexus mirrors, reverse-proxy hosts keep Arvan mirrors with bind9 DNS: `make bootstrap-clients`.
 
 ## Phase Targets and Meaning
 
@@ -21,16 +26,13 @@ Terraform targets:
 - `make router-config`: Phase 02, configures RouterOS interfaces, bridge, VLAN gateways, NAT, and baseline firewall.
 - `make core-vms`: Phase 03, creates Linux VMs where `is_core: true`.
 - `make segmented-vms`: Phase 04, creates Linux VMs where `is_core: false`.
-- `make nexus-config`: Phase 05, Nexus provider/config scaffold only.
-- `make infra-stage1`: runs only phase 01.
-- `make infra-stage2`: runs phases 02-05.
-- `make infra`: compatibility target that runs stage1 and prints manual checkpoint instructions.
+- `make nexus-config`: Phase 05, configures Nexus apt/docker repositories and connectors.
 
 Ansible targets:
 
-- `make bootstrap-hosts`: runs `ansible/playbooks/01-bootstrap.yml`.
 - `make core-services`: runs `ansible/playbooks/02-core-services.yml`.
-- `make proxy-services`: runs `ansible/playbooks/03-reverse-proxies.yml`.
+- `make bootstrap-clients`: runs `ansible/playbooks/04-bootstrap-clients.yml`.
+- `make proxy-services`: runs `ansible/playbooks/03-reverse-proxies.yml` (`common` + `docker` + `traefik` on `reverse_proxy`).
 
 ## Notes
 
@@ -38,6 +40,7 @@ Ansible targets:
 - RouterOS provider transport defaults to `https:443`; override with `ROUTEROS_PROVIDER_SCHEME` and `ROUTEROS_PROVIDER_PORT` if your REST service is exposed differently.
 - `router-config` now requires L2TP env values for policy routing: `L2TP_SERVER`, `L2TP_USER`, `L2TP_PASSWORD`, `L2TP_SHARED_SECRET`.
 - `router-config` requires WireGuard admin key pair env values; generate and write them with `make key-generate` (prompted before overwrite).
+- `nexus-config` requires `NEXUS_ADMIN_PASSWORD` and optional `NEXUS_ADMIN_USERNAME` in `.env`.
 - WireGuard endpoint is fixed to `routeros.static_host_ip` and port is fixed to `51820`.
 - After successful `router-config`, admin VPN client profile is exported to `generated/wireguard/admin-vpn.conf`.
 - For first-time router bootstrap, discover DHCP IP manually and set:
@@ -52,5 +55,5 @@ Ansible targets:
 - Nexus compose port mapping is role-owned and managed by Nexus role defaults/variables.
 - VM phase routing is automatic: `is_core: true` goes to `core-vms`, `is_core: false` goes to `segmented-vms`.
 - Use the descriptive Makefile targets (`make router-vm`, `make core-services`, etc.) as the primary execution interface.
-- Legacy aliases (`tf01..tf05`, `ansible-bootstrap/core/proxies`) are compatibility-only.
+- Legacy aliases (`tf01..tf05`, `ansible-bootstrap/seed/core/clients/proxies`) are compatibility-only.
 - Generated artifacts are gitignored and must be rebuilt, not committed.

@@ -210,3 +210,20 @@ variable "inter_vlan_allow_matrix" {
     error_message = "inter_vlan_allow_matrix entries must reference existing vlan_definitions keys."
   }
 }
+
+variable "nexus_infra_tcp_ports" {
+  type    = list(number)
+  default = [8081]
+
+  validation {
+    condition     = length(var.nexus_infra_tcp_ports) > 0
+    error_message = "nexus_infra_tcp_ports must contain at least one TCP port."
+  }
+
+  validation {
+    condition = alltrue([
+      for port in var.nexus_infra_tcp_ports : port >= 1 && port <= 65535
+    ])
+    error_message = "nexus_infra_tcp_ports values must be in range 1..65535."
+  }
+}

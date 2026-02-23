@@ -5,10 +5,15 @@
 #   2) make key-generate
 #   3) make validate
 #   4) make render
-#   5) make infra-stage1
+#   5) make router-vm
 #   6) manual router bootstrap checkpoint
-#   7) make infra-stage2
-#   8) make ansible
+#   7) make router-config
+#   8) make core-vms
+#   9) make segmented-vms
+#  10) make core-services
+#  11) make proxy-services
+#  12) make nexus-config
+#  13) make bootstrap-clients
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
@@ -28,10 +33,15 @@ help:
 	@echo "  2) make key-generate"
 	@echo "  3) make validate"
 	@echo "  4) make render"
-	@echo "  5) make infra-stage1"
+	@echo "  5) make router-vm"
 	@echo "  6) manual router checkpoint (discover DHCP IP if needed)"
-	@echo "  7) make infra-stage2"
-	@echo "  8) make ansible"
+	@echo "  7) make router-config"
+	@echo "  8) make core-vms"
+	@echo "  9) make segmented-vms"
+	@echo " 10) make core-services"
+	@echo " 11) make proxy-services"
+	@echo " 12) make nexus-config"
+	@echo " 13) make bootstrap-clients"
 	@echo ""
 	@echo "Setup:"
 	@echo "  setup                Create local venv + install Python deps + collections"
@@ -48,23 +58,23 @@ help:
 	@echo "  router-config        Phase 02: configure RouterOS"
 	@echo "  core-vms             Phase 03: create core Linux VMs (is_core=true)"
 	@echo "  segmented-vms        Phase 04: create segmented Linux VMs (is_core=false)"
-	@echo "  nexus-config         Phase 05: nexus provider/wiring scaffold"
-	@echo "  infra-stage1         Run only phase 01 (router VM)"
-	@echo "  infra-stage2         Run phases 02-05 (after manual checkpoint)"
-	@echo "  infra                Alias for stage1 + checkpoint instructions"
+	@echo "  nexus-config         Phase 05: configure nexus apt/docker repositories"
+	@echo "  manual-router-checkpoint  Print first-time router bootstrap reminder"
 	@echo ""
 	@echo "Ansible phase targets (human-readable):"
-	@echo "  bootstrap-hosts      Apply common/docker bootstrap"
-	@echo "  core-services        Apply bind9/nexus roles"
-	@echo "  proxy-services       Apply reverse proxy role"
-	@echo "  ansible              Run all Ansible phases in order"
-	@echo "  (legacy aliases still work: tf01..tf05, ansible-bootstrap/core/proxies)"
+	@echo "  core-services        Apply common/docker + bind9/nexus roles on seed hosts"
+	@echo "  bootstrap-clients    Apply bind9+nexus mirror/DNS bootstrap to all other Linux hosts"
+	@echo "  proxy-services       Apply common/docker/traefik on reverse-proxy hosts"
+	@echo "  ansible              Run service sequence (core-services -> proxy-services -> nexus-config -> clients)"
+	@echo "  bootstrap-seed       Legacy alias for core-services"
+	@echo "  bootstrap-hosts      Legacy alias for core-services"
+	@echo "  (legacy aliases still work: tf01..tf05, ansible-bootstrap/seed/core/clients/proxies)"
 	@echo ""
 	@echo "Utilities:"
 	@echo "  fmt                  Terraform fmt"
 	@echo "  key-generate         Generate and write WireGuard admin keys into .env (asks before overwrite)"
 	@echo "  wireguard-keys       Alias for key-generate"
-	@echo "  all                  validate + render + infra (stops at manual checkpoint)"
+	@echo "  all                  validate + render"
 
 # -- Setup --------------------------------------------------------------------
 .PHONY: setup
@@ -123,21 +133,9 @@ segmented-vms:
 	./scripts/run-phase.sh segmented-vms
 
 .PHONY: nexus-config
-# Phase 05: nexus configuration provider wiring scaffold.
+# Phase 05: configure nexus apt/docker repositories.
 nexus-config:
 	./scripts/run-phase.sh nexus-config
-
-.PHONY: infra
-# Compatibility target: runs stage1 then prints required manual checkpoint.
-infra: infra-stage1 manual-router-checkpoint
-
-.PHONY: infra-stage1
-# Stage 1: create RouterOS VM only.
-infra-stage1: router-vm
-
-.PHONY: infra-stage2
-# Stage 2: run remaining Terraform phases after manual router bootstrap checkpoint.
-infra-stage2: router-config core-vms segmented-vms nexus-config
 
 .PHONY: manual-router-checkpoint
 # Manual checkpoint between router-vm and router-config.
@@ -148,7 +146,7 @@ manual-router-checkpoint:
 	@echo "  2) If static 192.168.1.202 is not reachable yet, set:"
 	@echo "     ROUTEROS_INITIAL_HOST_IP=<discovered-ip>"
 	@echo "     ROUTEROS_USE_INITIAL_HOST_FOR_BOOTSTRAP=true"
-	@echo "  3) Run: make infra-stage2"
+	@echo "  3) Run: make router-config && make core-vms && make segmented-vms"
 	@echo "  4) After static IP is configured, set:"
 	@echo "     ROUTEROS_USE_INITIAL_HOST_FOR_BOOTSTRAP=false"
 	@echo "  5) If Terraform cannot connect on :443, set REST transport env:"
@@ -165,13 +163,21 @@ tf04: segmented-vms
 tf05: nexus-config
 
 # -- Ansible phases (primary names) -------------------------------------------
+.PHONY: bootstrap-clients
+# Bootstrap remaining client hosts with Nexus mirrors and bind9 DNS.
+bootstrap-clients:
+	./scripts/run-phase.sh bootstrap-clients
+
+.PHONY: bootstrap-seed
+# Backward-compatible alias for core services pipeline.
+bootstrap-seed: core-services
+
 .PHONY: bootstrap-hosts
-# Bootstrap common packages/users and base host setup.
-bootstrap-hosts:
-	./scripts/run-phase.sh bootstrap-hosts
+# Backward-compatible alias for core services pipeline.
+bootstrap-hosts: core-services
 
 .PHONY: core-services
-# Deploy core services (bind9, nexus) after bootstrap.
+# Bootstrap seed hosts and deploy core services (bind9, nexus).
 core-services:
 	./scripts/run-phase.sh core-services
 
@@ -181,18 +187,24 @@ proxy-services:
 	./scripts/run-phase.sh proxy-services
 
 .PHONY: ansible
-# Run all Ansible phases in strict sequence.
-ansible: bootstrap-hosts core-services proxy-services
+# Run services/proxy/repo config/client sequence in strict order.
+ansible:
+	$(MAKE) core-services
+	$(MAKE) proxy-services
+	$(MAKE) nexus-config
+	$(MAKE) bootstrap-clients
 
 # -- Ansible phase aliases (backward compatibility) ---------------------------
-.PHONY: ansible-bootstrap ansible-core ansible-proxies
-ansible-bootstrap: bootstrap-hosts
+.PHONY: ansible-bootstrap ansible-seed ansible-core ansible-clients ansible-proxies
+ansible-bootstrap: core-services
+ansible-seed: core-services
 ansible-core: core-services
+ansible-clients: bootstrap-clients
 ansible-proxies: proxy-services
 
 # -- Convenience ----------------------------------------------------------------
 .PHONY: all
-all: validate render infra
+all: validate render
 
 .PHONY: fmt
 fmt:

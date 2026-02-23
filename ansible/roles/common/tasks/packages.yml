@@ -1,8 +1,19 @@
-- name: Rewrite all Ubuntu mirrors to ArvanCloud
+---
+- name: Check for deb822 Ubuntu sources file
+  ansible.builtin.stat:
+    path: /etc/apt/sources.list.d/ubuntu.sources
+  register: common_ubuntu_sources_file
+  when: ansible_facts['os_family'] == 'Debian'
+
+- name: Set Ubuntu mirror URI in deb822 sources
   ansible.builtin.replace:
     path: /etc/apt/sources.list.d/ubuntu.sources
-    regexp: 'http://(archive|security)\.ubuntu\.com/ubuntu'
-    replace: "{{ common_apt_mirror_uri }}"
+    regexp: '^(\s*URIs:\s*).*$'
+    replace: '\1{{ common_apt_mirror_uri }}'
+  when:
+    - ansible_facts['os_family'] == 'Debian'
+    - common_ubuntu_sources_file is defined
+    - common_ubuntu_sources_file.stat.exists
 
 - name: Update packages cache
   ansible.builtin.package:

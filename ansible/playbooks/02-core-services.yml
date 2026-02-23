@@ -1,4 +1,11 @@
 ---
+- name: Bootstrap seed hosts (bind9 + nexus)
+  hosts: "bind9:nexus"
+  become: true
+  roles:
+    - role: common
+    - role: docker
+
 - name: Configure Bind9 core service
   hosts: bind9
   become: true
@@ -13,3 +20,11 @@
   become: true
   roles:
     - role: nexus
+      vars:
+        nexus_compose_port_bindings:
+          - published: "8081"
+            target: "8081"
+            protocol: tcp
+          - published: "5001"
+            target: "5001"
+            protocol: tcp

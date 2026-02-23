@@ -9,13 +9,15 @@ Terraform phases:
   router-vm | router-config | core-vms | segmented-vms | nexus-config
 
 Ansible phases:
-  bootstrap-hosts | core-services | proxy-services
+  core-services | ansible-core
+  bootstrap-clients | ansible-clients
+  bootstrap-hosts | bootstrap-seed | ansible-bootstrap | ansible-seed | proxy-services
 
 Utility:
   render
 
 Legacy aliases (still supported):
-  tf01 tf02 tf03 tf04 tf05 ansible-bootstrap ansible-core ansible-proxies
+  tf01 tf02 tf03 tf04 tf05 ansible-bootstrap ansible-seed ansible-core ansible-clients ansible-proxies
 USAGE
 }
 
@@ -67,6 +69,12 @@ prepare_terraform_env() {
   if [[ "${phase_dir}" == "terraform/03-core-vms" || "${phase_dir}" == "terraform/04-segmented-vms" ]]; then
     : "${SUDO_USER_PASSWORD:?Missing SUDO_USER_PASSWORD in .env or shell env}"
     export TF_VAR_sudo_user_password="${SUDO_USER_PASSWORD}"
+  fi
+
+  if [[ "${phase_dir}" == "terraform/05-nexus-config" ]]; then
+    : "${NEXUS_ADMIN_PASSWORD:?Missing NEXUS_ADMIN_PASSWORD in .env or shell env}"
+    export TF_VAR_nexus_password="${NEXUS_ADMIN_PASSWORD}"
+    export TF_VAR_nexus_username="${NEXUS_ADMIN_USERNAME:-admin}"
   fi
 }
 
@@ -168,13 +176,17 @@ case "$phase" in
     ensure_generated
     terraform_apply "terraform/05-nexus-config" "generated/terraform/05-nexus-config.auto.tfvars.json"
     ;;
-  bootstrap-hosts|ansible-bootstrap)
+  bootstrap-hosts|ansible-bootstrap|bootstrap-seed|ansible-seed)
     ensure_generated
-    ansible_run "ansible/playbooks/01-bootstrap.yml"
+    ansible_run "ansible/playbooks/02-core-services.yml"
     ;;
   core-services|ansible-core)
     ensure_generated
     ansible_run "ansible/playbooks/02-core-services.yml"
+    ;;
+  bootstrap-clients|ansible-clients)
+    ensure_generated
+    ansible_run "ansible/playbooks/04-bootstrap-clients.yml"
     ;;
   proxy-services|ansible-proxies)
     ensure_generated

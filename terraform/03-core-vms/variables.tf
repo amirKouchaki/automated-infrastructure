@@ -76,6 +76,10 @@ variable "default_dns_servers" {
   type = list(string)
 }
 
+variable "bind9_dns_server" {
+  type = string
+}
+
 variable "domain" {
   type = string
 }

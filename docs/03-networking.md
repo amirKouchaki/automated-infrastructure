@@ -33,6 +33,10 @@
 - Exclusion rules for private/managed/Iran destinations are scoped to `internet-enabled-segments` sources only to avoid matching unrelated private-destination transit traffic.
 - Private destination exclusion uses RFC1918 ranges only (`10/8`, `172.16/12`, `192.168/16`).
 - Marked traffic uses routing table `external-vpn`; other traffic follows main routing (WAN default route).
+- Forward allow exceptions supporting DNS + mirror access:
+  - non-`infra` VLANs -> bind9 (`TCP/UDP 53`)
+  - non-`infra`/non-`internal-ingress` VLANs -> internal ingress (`TCP 443`)
+  - internal ingress -> infra (Nexus endpoint TCP ports derived from `config/vms.yaml`, for example `8081`, `5001`)
 
 ## Admin VPN Topology
 

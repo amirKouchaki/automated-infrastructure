@@ -2,26 +2,31 @@
 
 ## Responsibilities
 
-- Scaffold Nexus provider wiring and phase isolation.
+- Configure Nexus repositories used by homelab clients:
+  - APT proxy (upstream Arvan Ubuntu mirror)
+  - Docker proxy (upstream Arvan Docker registry mirror)
+  - Docker group (client-facing mirror connector)
 
 ## Does NOT Manage
 
-- Nexus repositories, users, roles, or policies.
 - Service deployment of Nexus container.
+- Nexus users/roles/policies beyond repository provisioning.
 
 ## Inputs
 
-- Nexus endpoint and credentials (when enabled)
-- Domain and registry FQDN context
+- Nexus endpoint and credentials (`nexus_url`, `nexus_username`, `nexus_password` or `nexus_password_file`)
+  - In this repository flow, `nexus_url` is rendered from Nexus UI endpoint hostname (for example `https://registry.<domain>`), not direct VM IP.
+- Registry FQDN context (`registry_fqdn`, `apt_fqdn`, `docker_fqdn`)
+- Repository names, upstream URLs, and Docker connector ports
 
 ## Outputs
 
-- Phase status and registry FQDN echo output
+- Phase status and FQDN/repository naming outputs for downstream operator visibility
 
 ## Idempotency Notes
 
-- Baseline creates no mutable Nexus resources.
 - Safe no-op when `nexus_enabled = false`.
+- Repository resources are declarative and re-applying converges desired state.
 
 ## Related Components
 
@@ -30,4 +35,4 @@
 
 ## Secrets Required
 
-- Provider credentials should be supplied via Terraform environment variables when this phase is enabled.
+- `NEXUS_ADMIN_PASSWORD` should be provided via environment and exported as `TF_VAR_nexus_password` by phase runner.

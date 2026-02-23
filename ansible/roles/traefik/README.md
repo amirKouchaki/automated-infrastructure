@@ -77,7 +77,7 @@ services:
     service_name: nexus
     endpoint_name: ui
     target_port: 8081
-    local_fqdn: registry.homelab.local
+    local_fqdn: registry.homelab.arpa
     public_fqdn: registry.mumla.ir
     service_type: internal
     params:
@@ -89,7 +89,7 @@ services:
     service_name: minio
     endpoint_name: api
     target_port: 9000
-    local_fqdn: minio.homelab.local
+    local_fqdn: minio.homelab.arpa
     public_fqdn: s3.mumla.ir
     service_type: dmz
 
@@ -97,12 +97,12 @@ services:
     service_name: minio
     endpoint_name: console
     target_port: 9001
-    local_fqdn: minio-console.homelab.local
+    local_fqdn: minio-console.homelab.arpa
     public_fqdn: console-s3.mumla.ir
     service_type: dmz
     params:
       traefik:
-        service_url: http://minio-console.homelab.local:9001
+        service_url: http://minio-console.homelab.arpa:9001
 ```
 
 Generated file: `nexus-ui.yml`
@@ -122,7 +122,7 @@ http:
     nexus-ui:
       loadBalancer:
         servers:
-          - url: "http://registry.homelab.local:8081"
+          - url: "http://registry.homelab.arpa:8081"
 ```
 
 Generated file: `minio-api.yml`
@@ -140,7 +140,7 @@ http:
     minio-api:
       loadBalancer:
         servers:
-          - url: "http://minio.homelab.local:9000"
+          - url: "http://minio.homelab.arpa:9000"
 ```
 
 Generated file: `minio-console.yml`
@@ -158,7 +158,7 @@ http:
     minio-console:
       loadBalancer:
         servers:
-          - url: "http://minio-console.homelab.local:9001"
+          - url: "http://minio-console.homelab.arpa:9001"
 ```
 
 ### DMZ Traefik Dashboard (Recommended Pattern)

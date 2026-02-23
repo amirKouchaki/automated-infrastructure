@@ -20,6 +20,10 @@
 - Public DNS target proxy selection is service-driven:
   - `type=internal` -> `internal-proxy-1`
   - `type=dmz` -> `dmz-rp-1`
+- Nexus-related public hostnames are split by function:
+  - `registry.<domain>` for Nexus UI
+  - `apt.<domain>` for APT proxy clients
+  - `docker.<domain>` for Docker mirror clients
 - Traefik-facing app domains should use DNS names instead of raw IPs.
 - No hardcoded service/domain records are embedded in the role; records come from config-driven services input.
 

@@ -28,8 +28,27 @@ vms:
           endpoints:
             - name: ui
               target_port: 8081
-              local_fqdn: registry.homelab.local
+              local_fqdn: registry.homelab.arpa
               public_fqdn: registry.mumla.ir
+              params:
+                traefik:
+                  entry_points: [websecure]
+                  tls: true
+                  cert_resolver: letsencrypt
+            - name: apt
+              target_port: 8081
+              local_fqdn: apt.homelab.arpa
+              public_fqdn: apt.mumla.ir
+              params:
+                traefik:
+                  entry_points: [websecure]
+                  tls: true
+                  cert_resolver: letsencrypt
+                  service_url: http://registry.homelab.arpa:8081/repository/apt-arvan-proxy
+            - name: docker
+              target_port: 5001
+              local_fqdn: docker.homelab.arpa
+              public_fqdn: docker.mumla.ir
               params:
                 traefik:
                   entry_points: [websecure]
