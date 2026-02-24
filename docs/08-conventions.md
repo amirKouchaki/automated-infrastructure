@@ -7,6 +7,8 @@
   - example: `registry.mumla.ir` (Nexus UI)
   - example: `apt.mumla.ir` (APT proxy endpoint)
   - example: `docker.mumla.ir` (Docker mirror endpoint)
+- Nexus repository names must be kebab-case only (lowercase letters, numbers, hyphens).
+- Docker proxy repository naming pattern is `docker-proxy-<name>`.
 
 ## VMID Rules
 
@@ -69,6 +71,7 @@
   - `params.traefik.cert_resolver`
   - `params.traefik.service`
   - `params.traefik.service_url`
+  - `params.traefik.add_prefix`
 - Traefik route render rule:
   - route file is generated only when endpoint is enabled and has `public_fqdn`.
 - Rendered global vars include one flattened `services` list in `generated/ansible/group_vars_all.yml`.

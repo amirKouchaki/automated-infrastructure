@@ -22,7 +22,7 @@ nexus:
   apt_proxy:
     repository_name: apt-arvan-proxy
     remote_url: http://mirror.arvancloud.ir/ubuntu
-    distribution: jammy
+    distribution: ${NEXUS_APT_DISTRIBUTION:-noble}
   docker_proxies:
     - name: docker
       http_port: 5000

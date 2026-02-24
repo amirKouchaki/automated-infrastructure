@@ -115,7 +115,7 @@ resource "nexus_security_ssl_truststore" "docker_upstreams" {
 resource "nexus_repository_docker_proxy" "docker_proxies" {
   for_each = local.docker_proxy_map
 
-  name   = "docker_proxy_${each.value.name}"
+  name   = "docker-proxy-${each.value.name}"
   online = true
 
   docker {

@@ -29,6 +29,7 @@
   - `cert_resolver`: string
   - `service`: override Traefik router service reference (for example `api@internal`)
   - `service_url`: full backend URL override
+  - `add_prefix`: optional URL path prefix injected before forwarding (for example `/repository/apt-arvan-proxy`)
 
 Parameter merge behavior:
 - Service-level `services[].params` is used as base.
@@ -42,6 +43,7 @@ Default backend URL when `service_url` is not set:
 - Falls back to `vm_ip` only if `local_fqdn` is missing.
 - `local_fqdn` is backend-only; it is not used for route host matching by default.
 - If `params.traefik.service` is set (for example `api@internal`), no loadBalancer backend block is rendered.
+- If `params.traefik.add_prefix` is set, Traefik renders an `addPrefix` middleware and attaches it to that route.
 
 Default router entryPoints when not set:
 - `['web']`

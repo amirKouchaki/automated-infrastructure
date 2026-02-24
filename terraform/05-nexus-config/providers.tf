@@ -3,7 +3,8 @@ terraform {
 
   required_providers {
     nexus = {
-      source = "datadrivers/nexus"
+      source  = "datadrivers/nexus"
+      version = "~> 2.7.0"
     }
   }
 }

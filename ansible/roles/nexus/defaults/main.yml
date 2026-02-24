@@ -3,7 +3,7 @@ nexus_base_path: /opt/nexus
 nexus_data_relative_path: ./_data
 nexus_data_full_path: "{{ nexus_base_path }}/_data"
 
-nexus_image_tag: 3.87.2-alpine
+nexus_image_tag: 3.89.1-alpine
 nexus_container_name: nexus
 nexus_container_user: 200
 nexus_container_user_group: 200

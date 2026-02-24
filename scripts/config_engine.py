@@ -324,6 +324,10 @@ def _slug_proxmox_tag(raw: str) -> str:
     return tag
 
 
+def _is_kebab_name(value: str) -> bool:
+    return bool(re.match(r"^[a-z0-9]+(?:-[a-z0-9]+)*$", value))
+
+
 def _parse_fqdn(
     value: str,
     field_name: str,
@@ -436,6 +440,10 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         "nexus.apt_proxy.repository_name",
         issues,
     )
+    if apt_proxy_repository_name and not _is_kebab_name(apt_proxy_repository_name):
+        issues.errors.append(
+            "nexus.apt_proxy.repository_name must be kebab-case (lowercase letters, numbers, hyphens)"
+        )
     apt_proxy_remote_url = _ensure_non_empty_string(
         apt_proxy_cfg.get("remote_url"),
         "nexus.apt_proxy.remote_url",
@@ -480,6 +488,10 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
             issues.errors.append(f"{proxy_path}.remote_url must start with http:// or https://")
 
         if proxy_name:
+            if not _is_kebab_name(proxy_name):
+                issues.errors.append(
+                    f"{proxy_path}.name must be kebab-case (lowercase letters, numbers, hyphens)"
+                )
             if proxy_name in seen_proxy_names:
                 issues.errors.append(f"{proxy_path}.name duplicates {proxy_name}")
             seen_proxy_names.add(proxy_name)

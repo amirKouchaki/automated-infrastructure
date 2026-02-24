@@ -44,7 +44,8 @@ vms:
                   entry_points: [websecure]
                   tls: true
                   cert_resolver: letsencrypt
-                  service_url: http://registry.homelab.arpa:8081/repository/apt-arvan-proxy
+                  service_url: http://registry.homelab.arpa:8081
+                  add_prefix: /repository/apt-arvan-proxy
             - name: docker
               target_port: 5000
               local_fqdn: docker.homelab.arpa

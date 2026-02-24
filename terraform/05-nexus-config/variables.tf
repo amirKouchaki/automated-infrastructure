@@ -30,6 +30,11 @@ variable "nexus_insecure" {
 
 variable "apt_proxy_repository_name" {
   type = string
+
+  validation {
+    condition     = can(regex("^[a-z0-9]+(?:-[a-z0-9]+)*$", var.apt_proxy_repository_name))
+    error_message = "apt_proxy_repository_name must be kebab-case (lowercase letters, numbers, hyphens)."
+  }
 }
 
 variable "apt_proxy_remote_url" {
@@ -53,6 +58,14 @@ variable "docker_proxies" {
       for proxy in var.docker_proxies : proxy.name
     ])) == length(var.docker_proxies)
     error_message = "docker_proxies names must be unique."
+  }
+
+  validation {
+    condition = alltrue([
+      for proxy in var.docker_proxies :
+      can(regex("^[a-z0-9]+(?:-[a-z0-9]+)*$", proxy.name))
+    ])
+    error_message = "docker_proxies names must be kebab-case (lowercase letters, numbers, hyphens)."
   }
 
   validation {

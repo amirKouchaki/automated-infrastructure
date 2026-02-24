@@ -18,6 +18,10 @@ VM notes:
 
 Runtime secret and environment values are read from `.env` (gitignored).
 
+Common environment-driven settings:
+- `DNS_ZONES` (comma-separated DNS zones, for example `mumla.ir,homelab.arpa`)
+- `NEXUS_APT_DISTRIBUTION` (APT distribution codename, for example `noble`)
+
 Scope note:
 
 - `defaults.yaml` is for infrastructure/provisioning defaults only.

@@ -19,12 +19,18 @@
 - Nexus endpoint and credentials (`nexus_url`, `nexus_username`, `nexus_password` or `nexus_password_file`)
   - In this repository flow, `nexus_url` is rendered from Nexus UI endpoint hostname (for example `https://registry.mumla.ir`), not direct VM IP.
 - APT repository name/upstream/distribution
+  - `distribution` is rendered from `NEXUS_APT_DISTRIBUTION` (via `config/app.yaml`), default `noble`.
 - Docker proxy list (`docker_proxies`) with:
   - `name`
   - `http_port`
   - `index_type`
   - `remote_url`
+  - Docker repository naming pattern is `docker-proxy-<name>` (hyphen only).
   - These values are rendered from `config/app.yaml` (`nexus.*`) into generated tfvars.
+
+## Provider Version
+
+- Terraform provider `datadrivers/nexus` is constrained to `~> 2.7.0` in `providers.tf`.
 
 ## Outputs
 
