@@ -2,7 +2,7 @@
 
 ## Domain Model
 
-- Zones are declared in `config/app.yaml` under `dns.zones`.
+- Zones are sourced from `DNS_ZONES` env via `config/app.yaml` (`dns.zones`).
 - Bind9 serves private records for VPN/home-network clients.
 - External internet availability is not a current requirement.
 
@@ -20,12 +20,12 @@
 - Public DNS target proxy selection is service-driven:
   - `type=internal` -> `internal-proxy-1`
   - `type=dmz` -> `dmz-rp-1`
-- Nexus-related public hostnames are split by function:
-  - `registry.<domain>` for Nexus UI
-  - `apt.<domain>` for APT proxy clients
-  - `docker.<domain>` for Docker mirror clients
+- Nexus-related public hostnames are split by function and derived from `config/vms.yaml` service endpoints (`public_fqdn`), not hardcoded in roles/render:
+  - example: `registry.mumla.ir` for Nexus UI
+  - example: `apt.mumla.ir` for APT proxy clients
+  - example: `docker.mumla.ir` for Docker mirror clients
 - Traefik-facing app domains should use DNS names instead of raw IPs.
-- No hardcoded service/domain records are embedded in the role; records come from config-driven services input.
+- No hardcoded service/FQDN records are embedded in the role; records come from config-driven services input.
 
 ## Service Registry Contract
 
@@ -33,7 +33,7 @@
 - Render targets:
   - `generated/ansible/group_vars_all.yml` as flattened `services`
   - `generated/ansible/group_vars_all.yml` as `dns_records` and `bind9_zones`
-- Zone allow-list source: `config/app.yaml` -> `dns.zones`
+- Zone allow-list source: `DNS_ZONES` env via `config/app.yaml` -> `dns.zones`
 - Required per-service fields:
   - `name`
   - `type` (`internal` or `dmz`)
@@ -60,4 +60,3 @@
   - `cert_resolver`
   - `scheme`
   - `service_url`
-  - `domain`

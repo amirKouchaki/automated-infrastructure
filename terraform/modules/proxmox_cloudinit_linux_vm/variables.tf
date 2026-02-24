@@ -126,3 +126,9 @@ variable "network_vlan_tag" {
   description = "VLAN tag for the VM"
   default     = null
 }
+
+variable "vm_tags" {
+  type        = list(string)
+  description = "Proxmox tags assigned to the VM"
+  default     = []
+}

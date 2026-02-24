@@ -9,38 +9,23 @@
           - dns_server_ip is defined
           - dns_server_ip | string | length > 0
         fail_msg: "dns_server_ip must be defined from generated group vars."
-
-  roles:
-    - role: common
-      vars:
-        common_apt_mirror_uri: "https://apt.{{ domain_base }}"
-    - role: docker
-      vars:
-        docker_daemon_options:
-          registry-mirrors:
-            - "https://docker.{{ domain_base }}"
-          dns:
-            - "{{ dns_server_ip }}"
-
-- name: Bootstrap reverse-proxy hosts (arvan mirrors + bind9 DNS)
-  hosts: "reverse_proxy:!bind9:!nexus"
-  become: true
-  pre_tasks:
-    - name: Ensure bind9 DNS server IP is available
+    - name: Ensure rendered client mirror URIs are available
       ansible.builtin.assert:
         that:
-          - dns_server_ip is defined
-          - dns_server_ip | string | length > 0
-        fail_msg: "dns_server_ip must be defined from generated group vars."
+          - client_apt_mirror_uri is defined
+          - client_apt_mirror_uri | string | length > 0
+          - client_docker_mirror_uri is defined
+          - client_docker_mirror_uri | string | length > 0
+        fail_msg: "client_apt_mirror_uri and client_docker_mirror_uri must be defined from generated group vars."
 
   roles:
     - role: common
+      vars:
+        common_apt_mirror_uri: "{{ client_apt_mirror_uri }}"
     - role: docker
       vars:
         docker_daemon_options:
           registry-mirrors:
-            - "https://docker.arvancloud.ir"
-          insecure-registries:
-            - "https://docker.arvancloud.ir"
+            - "{{ client_docker_mirror_uri }}"
           dns:
             - "{{ dns_server_ip }}"

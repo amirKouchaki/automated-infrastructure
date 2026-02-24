@@ -1,7 +1,7 @@
 {% set endpoint = traefik_endpoint %}
 {% set traefik_config = (endpoint.params | default({})).traefik | default({}) %}
 {% set router_name = ((endpoint.route_name | default(endpoint.service_name ~ "-" ~ endpoint.endpoint_name)) | lower | regex_replace("[^a-z0-9-]", "-")) %}
-{% set endpoint_domain = traefik_config.get("domain", endpoint.public_fqdn | default("")) %}
+{% set endpoint_domain = endpoint.public_fqdn | default("") %}
 {% set endpoint_entry_points = traefik_config.get("entry_points", traefik_config.get("entrypoints", ["web"])) %}
 {% if endpoint_entry_points is string %}
 {% set endpoint_entry_points = [endpoint_entry_points] %}

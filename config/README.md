@@ -63,8 +63,8 @@ Service model note:
   - `public_fqdn` (optional; when set, it resolves to the proxy selected by service `type`)
   - `params` (optional endpoint-specific overrides; merged over service-level `params`)
 - Public exposure rule:
-  - Traefik routes are rendered only for endpoints with `public_fqdn` (or explicit `params.traefik.domain`).
+  - Traefik routes are rendered only for endpoints with `public_fqdn`.
   - `local_fqdn` is backend-only and does not expose a route by itself.
 - Render flattens per-VM services into one generated list `services` in `generated/ansible/group_vars_all.yml`.
 - Render also generates `dns_records` and `bind9_zones` for Bind9.
-- Bind9 zones come from `dns.zones` in `app.yaml` and are passed via generated vars/playbook.
+- Bind9 zones come from `DNS_ZONES` env (through `config/app.yaml` `dns.zones`) and are passed via generated vars/playbook.

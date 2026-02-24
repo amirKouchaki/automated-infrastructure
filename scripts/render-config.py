@@ -44,6 +44,71 @@ def build_proxmox_auth_vars(proxmox: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _resolve_client_mirror_uri(normalized: Dict[str, Any], endpoint_name: str, scheme: str) -> str:
+    candidates = sorted(
+        {
+            f"{scheme}://{service['public_fqdn']}"
+            for service in normalized["services"]
+            if service.get("enabled")
+            and service.get("service_name") == "nexus"
+            and service.get("endpoint_name") == endpoint_name
+            and isinstance(service.get("public_fqdn"), str)
+            and service.get("public_fqdn", "").strip()
+        }
+    )
+    if not candidates:
+        raise ValueError(
+            f"Missing enabled nexus.{endpoint_name} public endpoint; cannot derive client {endpoint_name} mirror URI."
+        )
+    if len(candidates) > 1:
+        raise ValueError(
+            f"Multiple enabled nexus.{endpoint_name} public endpoints found: {', '.join(candidates)}"
+        )
+    return candidates[0]
+
+
+def _resolve_nexus_url(normalized: Dict[str, Any]) -> str:
+    public_candidates = sorted(
+        {
+            service["public_fqdn"]
+            for service in normalized["services"]
+            if service.get("enabled")
+            and service.get("service_name") == "nexus"
+            and service.get("endpoint_name") == "ui"
+            and isinstance(service.get("public_fqdn"), str)
+            and service.get("public_fqdn", "").strip()
+        }
+    )
+    if len(public_candidates) > 1:
+        raise ValueError(
+            f"Multiple enabled nexus.ui public endpoints found: {', '.join(public_candidates)}"
+        )
+    if len(public_candidates) == 1:
+        return f"https://{public_candidates[0]}"
+
+    local_candidates = sorted(
+        {
+            service["local_fqdn"]
+            for service in normalized["services"]
+            if service.get("enabled")
+            and service.get("service_name") == "nexus"
+            and service.get("endpoint_name") == "ui"
+            and isinstance(service.get("local_fqdn"), str)
+            and service.get("local_fqdn", "").strip()
+        }
+    )
+    if len(local_candidates) > 1:
+        raise ValueError(
+            f"Multiple enabled nexus.ui local endpoints found: {', '.join(local_candidates)}"
+        )
+    if len(local_candidates) == 1:
+        return f"https://{local_candidates[0]}"
+
+    raise ValueError(
+        "Missing enabled nexus.ui endpoint with a public_fqdn or local_fqdn; cannot derive nexus_url."
+    )
+
+
 def build_inventory(normalized: Dict[str, Any]) -> Dict[str, Any]:
     hosts = normalized["vms"]
     ansible_user = normalized["defaults"]["sudo_user"]
@@ -104,12 +169,15 @@ def build_inventory(normalized: Dict[str, Any]) -> Dict[str, Any]:
 
 def build_group_vars(normalized: Dict[str, Any]) -> Dict[str, Any]:
     defaults = normalized["defaults"]
+    client_apt_mirror_uri = _resolve_client_mirror_uri(normalized, "apt", "https")
+    client_docker_mirror_uri = _resolve_client_mirror_uri(normalized, "docker", "https")
     output = {
-        "domain_base": normalized["domain"],
         "data_dir_suffix": defaults["data_dir_suffix"],
         "services": normalized["services"],
         "dns_records": normalized["dns_records"],
         "bind9_zones": normalized["bind9_zones"],
+        "client_apt_mirror_uri": client_apt_mirror_uri,
+        "client_docker_mirror_uri": client_docker_mirror_uri,
     }
     if normalized.get("bind9_ip"):
         output["dns_server_ip"] = normalized["bind9_ip"]
@@ -127,6 +195,7 @@ def main() -> int:
             env_file=args.env_file,
         )
         normalized = validate_and_normalize(raw, env_values)
+        rendered_group_vars = build_group_vars(normalized)
     except (FileNotFoundError, ValueError) as err:
         print(f"ERROR: {err}", file=sys.stderr)
         return 1
@@ -149,6 +218,7 @@ def main() -> int:
 
     router_vm_tfvars = {
         **common_proxmox,
+        "app_name": normalized["app_name"],
         "target_node": defaults["target_node"],
         "chr_template": defaults["chr_template"],
         "router_name": routeros["vm_name"],
@@ -251,7 +321,6 @@ def main() -> int:
         "disk_profiles": defaults["disks"],
         "default_dns_servers": defaults["bootstrap_dns_servers"],
         "bind9_dns_server": bind9_ip,
-        "domain": normalized["domain"],
     }
 
     core_vms_tfvars = {
@@ -264,29 +333,9 @@ def main() -> int:
         "vms": normalized["segmented_vms"],
     }
 
-    nexus_vm = next((vm for vm in normalized["core_vms"] if "nexus" in vm["ansible_groups"]), None)
-    nexus_url = f"https://registry.{normalized['domain']}"
-    if nexus_vm:
-        nexus_ui_endpoint = next(
-            (
-                service
-                for service in normalized["services"]
-                if service.get("vm_name") == nexus_vm["name"]
-                and service.get("service_name") == "nexus"
-                and service.get("endpoint_name") == "ui"
-            ),
-            None,
-        )
-        if nexus_ui_endpoint and nexus_ui_endpoint.get("public_fqdn"):
-            nexus_url = f"https://{nexus_ui_endpoint['public_fqdn']}"
-        elif nexus_ui_endpoint and nexus_ui_endpoint.get("local_fqdn"):
-            nexus_url = f"https://{nexus_ui_endpoint['local_fqdn']}"
+    nexus_url = _resolve_nexus_url(normalized)
     nexus_config_tfvars = {
-        "domain": normalized["domain"],
         "nexus_url": nexus_url,
-        "registry_fqdn": f"registry.{normalized['domain']}",
-        "apt_fqdn": f"apt.{normalized['domain']}",
-        "docker_fqdn": f"docker.{normalized['domain']}",
         "apt_proxy_repository_name": nexus["apt_proxy"]["repository_name"],
         "apt_proxy_remote_url": nexus["apt_proxy"]["remote_url"],
         "apt_distribution": nexus["apt_proxy"]["distribution"],
@@ -301,7 +350,7 @@ def main() -> int:
 
     inventory = build_inventory(normalized)
     write_yaml(repo_root / "generated/ansible/inventory.yml", inventory)
-    write_yaml(repo_root / "generated/ansible/group_vars_all.yml", build_group_vars(normalized))
+    write_yaml(repo_root / "generated/ansible/group_vars_all.yml", rendered_group_vars)
 
     metadata = {
         "router_vmid": normalized["vmid"]["router_vmid"],

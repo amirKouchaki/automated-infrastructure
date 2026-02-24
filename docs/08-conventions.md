@@ -3,10 +3,10 @@
 ## Naming
 
 - VM names are globally unique.
-- Nexus-related public DNS names are host-based and defined in `config/vms.yaml` service entries:
-  - `registry.mumla.ir` (Nexus UI)
-  - `apt.mumla.ir` (APT proxy endpoint)
-  - `docker.mumla.ir` (Docker mirror endpoint)
+- Nexus-related public DNS names are host-based and derived from `config/vms.yaml` service entries (`public_fqdn`):
+  - example: `registry.mumla.ir` (Nexus UI)
+  - example: `apt.mumla.ir` (APT proxy endpoint)
+  - example: `docker.mumla.ir` (Docker mirror endpoint)
 
 ## VMID Rules
 
@@ -69,11 +69,14 @@
   - `params.traefik.cert_resolver`
   - `params.traefik.service`
   - `params.traefik.service_url`
-  - `params.traefik.domain`
 - Traefik route render rule:
-  - route file is generated only when endpoint is enabled and has `public_fqdn` (or `params.traefik.domain`).
+  - route file is generated only when endpoint is enabled and has `public_fqdn`.
 - Rendered global vars include one flattened `services` list in `generated/ansible/group_vars_all.yml`.
 - Rendered global vars also include `dns_records` and `bind9_zones` for Bind9.
+- Rendered global vars include client mirror contract values derived from services:
+  - `client_apt_mirror_uri` (from enabled `nexus.apt` endpoint `public_fqdn`)
+  - `client_docker_mirror_uri` (from enabled `nexus.docker` endpoint `public_fqdn`)
+  - Render must fail if either value is missing or ambiguous.
 - Service/DNS roles consume generated `services`/DNS data.
 - Application roles (for example Nexus) keep role-owned runtime variables and do not depend on project service metadata.
 - Compose port bindings in application roles are pass-through role variables; avoid strict validation logic in role tasks.

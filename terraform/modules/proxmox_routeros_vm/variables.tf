@@ -69,3 +69,9 @@ variable "lan_bridge" {
   default     = "vmbr1"
   nullable    = false
 }
+
+variable "vm_tags" {
+  description = "Proxmox tags assigned to the router VM."
+  type        = list(string)
+  default     = []
+}

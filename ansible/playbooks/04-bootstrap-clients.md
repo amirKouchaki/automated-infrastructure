@@ -3,7 +3,6 @@
 ## Target Groups
 
 - `linux_servers:!bind9:!nexus:!reverse_proxy`
-- `reverse_proxy:!bind9:!nexus`
 
 ## Roles Invoked
 
@@ -13,19 +12,15 @@
 ## Variable Overrides
 
 - Non-proxy clients:
-  - `common_apt_mirror_uri` -> `https://apt.<domain>`
-  - `docker_daemon_options.registry-mirrors` -> `https://docker.<domain>`
+  - `common_apt_mirror_uri` -> `client_apt_mirror_uri` (rendered from `services` nexus `apt` endpoint)
+  - `docker_daemon_options.registry-mirrors` -> `client_docker_mirror_uri` (rendered from `services` nexus `docker` endpoint)
   - `docker_daemon_options.dns` -> generated `dns_server_ip` (bind9)
-- Reverse-proxy clients:
-  - keep Arvan apt mirror defaults from `common`
-  - keep Arvan docker mirror defaults in `docker_daemon_options`
-  - set `docker_daemon_options.dns` -> generated `dns_server_ip` (bind9)
 
 ## What It Changes
 
 - Switches non-proxy hosts apt/docker mirrors to Nexus host-based endpoints
-- Keeps reverse-proxy hosts on Arvan apt/docker mirrors
 - Passes bind9 DNS to Docker daemon for container resolution
+- Fails fast if rendered mirror URI contract is missing or ambiguous
 
 ## What It Does Not Change
 

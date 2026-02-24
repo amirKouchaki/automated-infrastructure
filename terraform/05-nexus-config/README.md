@@ -17,8 +17,7 @@
 ## Inputs
 
 - Nexus endpoint and credentials (`nexus_url`, `nexus_username`, `nexus_password` or `nexus_password_file`)
-  - In this repository flow, `nexus_url` is rendered from Nexus UI endpoint hostname (for example `https://registry.<domain>`), not direct VM IP.
-- Registry FQDN context (`registry_fqdn`, `apt_fqdn`, `docker_fqdn`)
+  - In this repository flow, `nexus_url` is rendered from Nexus UI endpoint hostname (for example `https://registry.mumla.ir`), not direct VM IP.
 - APT repository name/upstream/distribution
 - Docker proxy list (`docker_proxies`) with:
   - `name`
@@ -29,7 +28,7 @@
 
 ## Outputs
 
-- Phase status and FQDN/repository naming outputs for downstream operator visibility
+- Phase status and repository naming outputs for downstream operator visibility
 
 ## Idempotency Notes
 

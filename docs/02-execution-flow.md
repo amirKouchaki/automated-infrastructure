@@ -16,7 +16,7 @@
 12. Bootstrap and deploy core services (bind9+nexus): `make core-services`.
 13. Deploy reverse proxies (`common` + `docker` + `traefik`): `make proxy-services`.
 14. Configure Nexus repositories through Nexus UI endpoint: `make nexus-config`.
-15. Bootstrap remaining Linux hosts: non-proxy hosts use bind9+nexus mirrors, reverse-proxy hosts keep Arvan mirrors with bind9 DNS: `make bootstrap-clients`.
+15. Bootstrap remaining non-proxy Linux hosts to use bind9+nexus mirrors: `make bootstrap-clients`.
 
 ## Phase Targets and Meaning
 

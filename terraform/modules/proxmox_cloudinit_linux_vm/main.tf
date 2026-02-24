@@ -12,6 +12,7 @@ resource "proxmox_vm_qemu" "linux_vm" {
   name        = var.vm_name
   target_node = var.target_node
   description = var.description
+  tags        = length(var.vm_tags) > 0 ? join(";", var.vm_tags) : null
   machine     = "q35"
   agent       = 1
   cpu {

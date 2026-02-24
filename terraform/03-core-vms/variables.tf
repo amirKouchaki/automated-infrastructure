@@ -80,10 +80,6 @@ variable "bind9_dns_server" {
   type = string
 }
 
-variable "domain" {
-  type = string
-}
-
 variable "vms" {
   type = list(object({
     name           = string
@@ -101,5 +97,6 @@ variable "vms" {
     main_disk_size = number
     disk_profile   = string
     ansible_groups = list(string)
+    vm_tags        = list(string)
   }))
 }

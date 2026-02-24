@@ -211,6 +211,16 @@ def _ensure_string_list(value: Any, field_name: str, issues: ValidationIssues) -
     return out
 
 
+def _ensure_string_list_or_csv(value: Any, field_name: str, issues: ValidationIssues) -> List[str]:
+    if isinstance(value, str):
+        parts = [item.strip() for item in value.split(",") if item.strip()]
+        if not parts:
+            issues.errors.append(f"{field_name} must be a non-empty comma-separated string or list")
+            return []
+        return parts
+    return _ensure_string_list(value, field_name, issues)
+
+
 def _ensure_int_list(value: Any, field_name: str, issues: ValidationIssues) -> List[int]:
     if value is None:
         return []
@@ -308,6 +318,12 @@ def _slug_group_name(raw: str) -> str:
     return raw.replace("-", "_")
 
 
+def _slug_proxmox_tag(raw: str) -> str:
+    tag = re.sub(r"[^a-z0-9_.+-]", "_", raw.strip().lower())
+    tag = re.sub(r"_+", "_", tag).strip("_.+-")
+    return tag
+
+
 def _parse_fqdn(
     value: str,
     field_name: str,
@@ -363,7 +379,7 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
     issues = ValidationIssues()
 
     required_top = [
-        "domain",
+        "app_name",
         "dns",
         "runtime",
         "nexus",
@@ -378,10 +394,15 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         if key not in config:
             issues.missing_fields.append(key)
 
-    domain = _ensure_non_empty_string(config.get("domain"), "domain", issues)
+    app_name_raw = _ensure_non_empty_string(config.get("app_name"), "app_name", issues)
+    app_name = None
+    if app_name_raw is not None:
+        app_name = _slug_proxmox_tag(app_name_raw)
+        if not app_name:
+            issues.errors.append("app_name must contain at least one tag-compatible character")
 
     dns_cfg = _get(config, ["dns"], issues) or {}
-    dns_zones_raw = _ensure_string_list(
+    dns_zones_raw = _ensure_string_list_or_csv(
         _get(config, ["dns", "zones"], issues),
         "dns.zones",
         issues,
@@ -1084,6 +1105,19 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                 for group_name in ansible_groups
                 if isinstance(group_name, str) and group_name.strip()
             ]
+            vm_tags = sorted(
+                set(
+                    [
+                        tag
+                        for tag in [
+                            _slug_proxmox_tag(group_name)
+                            for group_name in normalized_ansible_groups
+                        ]
+                        if tag
+                    ]
+                    + ([app_name] if app_name else [])
+                )
+            )
 
             services_raw = vm.get("services", [])
             if services_raw is None:
@@ -1292,6 +1326,7 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                         "main_disk_size": vm.get("main_disk_size"),
                         "disk_profile": disk_profile,
                         "ansible_groups": normalized_ansible_groups,
+                        "vm_tags": vm_tags,
                         "services": normalized_vm_services,
                     }
                 )
@@ -1465,7 +1500,7 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         raise ConfigValidationError(issues)
 
     return {
-        "domain": domain,
+        "app_name": app_name,
         "dns": {
             "zones": dns_zones,
         },

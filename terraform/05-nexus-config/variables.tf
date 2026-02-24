@@ -1,11 +1,3 @@
-variable "domain" {
-  type = string
-}
-
-variable "registry_fqdn" {
-  type = string
-}
-
 variable "nexus_url" {
   type     = string
   default  = null
@@ -34,14 +26,6 @@ variable "nexus_password_file" {
 variable "nexus_insecure" {
   type    = bool
   default = true
-}
-
-variable "apt_fqdn" {
-  type = string
-}
-
-variable "docker_fqdn" {
-  type = string
 }
 
 variable "apt_proxy_repository_name" {

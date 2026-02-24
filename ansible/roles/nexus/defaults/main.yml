@@ -13,8 +13,6 @@ nexus_custom_secret_file_name: nexus.secrets.json
 
 nexus_max_ram: 4096
 
-nexus_domain_name: "example.com"
-
 # Role-owned compose bindings. Role decides what to expose by default.
 # Example:
 # nexus_compose_port_bindings:

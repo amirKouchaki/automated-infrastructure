@@ -73,7 +73,7 @@ WireGuard key generation:
 - `segmented-vms`: create non-core Linux VMs (`is_core: false`).
 - `nexus-config`: configure Nexus apt/docker repositories/connectors and enable Nexus anonymous mode.
 - `core-services`: baseline seed host preparation + core infra service deployment for `bind9` + `nexus`.
-- `bootstrap-clients`: apply bind9 DNS to all client hosts; non-proxy hosts use Nexus mirrors while reverse-proxy hosts keep Arvan mirrors.
+- `bootstrap-clients`: bootstrap non-proxy client hosts to use Nexus mirrors.
 - `proxy-services`: reverse-proxy host preparation (`common` + `docker`) plus Traefik role execution.
 
 ## Notes

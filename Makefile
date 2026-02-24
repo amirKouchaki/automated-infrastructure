@@ -63,7 +63,7 @@ help:
 	@echo ""
 	@echo "Ansible phase targets (human-readable):"
 	@echo "  core-services        Apply common/docker + bind9/nexus roles on seed hosts"
-	@echo "  bootstrap-clients    Apply bind9+nexus mirror/DNS bootstrap to all other Linux hosts"
+	@echo "  bootstrap-clients    Apply bind9+nexus mirror bootstrap to non-proxy Linux hosts"
 	@echo "  proxy-services       Apply common/docker/traefik on reverse-proxy hosts"
 	@echo "  ansible              Run service sequence (core-services -> proxy-services -> nexus-config -> clients)"
 	@echo "  bootstrap-seed       Legacy alias for core-services"
@@ -164,7 +164,7 @@ tf05: nexus-config
 
 # -- Ansible phases (primary names) -------------------------------------------
 .PHONY: bootstrap-clients
-# Bootstrap remaining client hosts with Nexus mirrors and bind9 DNS.
+# Bootstrap non-proxy client hosts with Nexus mirrors.
 bootstrap-clients:
 	./scripts/run-phase.sh bootstrap-clients
 

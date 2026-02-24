@@ -12,4 +12,5 @@ module "routeros_vm" {
   disk_size    = var.router_disk_size
   wan_bridge   = var.wan_bridge
   lan_bridge   = var.lan_bridge
+  vm_tags      = sort(distinct([var.app_name, "router", "mikrotik"]))
 }

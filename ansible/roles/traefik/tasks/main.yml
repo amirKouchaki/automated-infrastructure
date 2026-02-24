@@ -67,8 +67,7 @@
   loop: "{{ traefik_render_services }}"
   vars:
     traefik_endpoint: "{{ item }}"
-    endpoint_traefik_config: "{{ (item.params | default({})).get('traefik', {}) }}"
-    endpoint_domain: "{{ endpoint_traefik_config.get('domain', item.public_fqdn | default('')) }}"
+    endpoint_domain: "{{ item.public_fqdn | default('') }}"
     endpoint_file_name: >-
       {{
         (item.service_name ~ "-" ~ item.endpoint_name)

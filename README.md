@@ -30,7 +30,7 @@ This repository provides a phased, idempotent homelab automation workflow built 
 2. Edit files under `config/` for categorized defaults and topology.
    - Define per-VM `services` in `config/vms.yaml` for DNS and role service wiring.
    - Per service: set `type` (`internal`/`dmz`) and `endpoints` with `target_port`, `local_fqdn`, optional `public_fqdn`.
-   - Set DNS zone allow-list in `config/app.yaml` (`dns.zones`).
+   - Set DNS zone allow-list via `DNS_ZONES` in `.env` (consumed by `config/app.yaml` `dns.zones`).
 3. Run `make setup` (creates venv, installs Python deps and Ansible collections locally).
 4. Run `make key-generate` to write WireGuard key values into `.env` (it prompts before overwriting existing keys).
 5. Run `make validate`.
@@ -43,7 +43,7 @@ This repository provides a phased, idempotent homelab automation workflow built 
 12. Run `make core-services` (bootstrap `bind9` + `nexus`, then deploy their services).
 13. Run `make proxy-services` (applies `common` + `docker` + `traefik` on reverse-proxy hosts and renders Traefik routes for registry/apt/docker hostnames).
 14. Run `make nexus-config` (configure Nexus apt/docker repositories through Nexus UI endpoint).
-15. Run `make bootstrap-clients` (switch non-proxy hosts to bind9+nexus mirrors; keep reverse-proxy hosts on Arvan mirrors with bind9 DNS).
+15. Run `make bootstrap-clients` (switch non-proxy hosts to bind9+nexus mirrors).
 
 Router bootstrap note:
 
@@ -71,7 +71,7 @@ Router bootstrap note:
 - `make core-vms` runs Terraform phase 03.
 - `make segmented-vms` runs Terraform phase 04.
 - `make core-services` bootstraps seed hosts and deploys bind9+nexus services.
-- `make bootstrap-clients` bootstraps non-proxy Linux hosts with bind9+nexus mirrors, while reverse-proxy hosts keep Arvan apt/docker mirrors and use bind9 DNS.
+- `make bootstrap-clients` bootstraps non-proxy Linux hosts with bind9+nexus mirrors.
 - `make proxy-services` applies `common` + `docker` + `traefik` roles on reverse-proxy hosts.
 - `make ansible` runs service sequencing in strict order (`core-services -> proxy-services -> nexus-config -> bootstrap-clients`).
 - `make all` runs `validate + render`.

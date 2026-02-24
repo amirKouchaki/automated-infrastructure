@@ -1,9 +1,7 @@
-domain: ${DOMAIN:-mumla.ir}
+app_name: ${APP_NAME:-ai_homelab}
 
 dns:
-  zones:
-    - ${DOMAIN:-mumla.ir}
-    - homelab.arpa
+  zones: ${DNS_ZONES:-mumla.ir,homelab.arpa}
 
 runtime:
   required_env:

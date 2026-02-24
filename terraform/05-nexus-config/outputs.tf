@@ -2,18 +2,6 @@ output "nexus_phase_status" {
   value = "enabled"
 }
 
-output "registry_fqdn" {
-  value = var.registry_fqdn
-}
-
-output "apt_fqdn" {
-  value = var.apt_fqdn
-}
-
-output "docker_fqdn" {
-  value = var.docker_fqdn
-}
-
 output "apt_proxy_repository_name" {
   value = var.apt_proxy_repository_name
 }

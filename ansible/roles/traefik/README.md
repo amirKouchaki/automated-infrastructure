@@ -29,7 +29,6 @@
   - `cert_resolver`: string
   - `service`: override Traefik router service reference (for example `api@internal`)
   - `service_url`: full backend URL override
-  - `domain`: host rule override (default: `public_fqdn`)
 
 Parameter merge behavior:
 - Service-level `services[].params` is used as base.
@@ -57,7 +56,7 @@ TLS block generation:
 - File naming:
   - `<service>-<endpoint>.yml`
 - Endpoint-level values stay isolated to that endpoint file.
-- A route file is rendered only when endpoint is enabled and a public route domain exists (`public_fqdn` or `params.traefik.domain`).
+- A route file is rendered only when endpoint is enabled and `public_fqdn` exists.
 - If endpoint is disabled or has no public route domain, no route file is rendered.
 - If `public_target_vm` exists in generated endpoint data, route file is rendered only on that target host.
 
@@ -199,7 +198,7 @@ http:
 Notes:
 - No `local_fqdn` / `target_port` needed for this pattern.
 - No local DNS record is created for endpoints that only use internal service routing.
-- Public exposure is controlled by `public_fqdn` (or explicit `params.traefik.domain`).
+- Public exposure is controlled by `public_fqdn`.
 
 ## Idempotency Notes
 

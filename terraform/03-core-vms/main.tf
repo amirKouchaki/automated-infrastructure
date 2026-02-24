@@ -31,4 +31,5 @@ module "linux_vm" {
   cloudinit_storage   = var.cloudinit_storage
   network_bridge_name = var.network_bridge
   network_vlan_tag    = each.value.vlan_tag
+  vm_tags             = each.value.vm_tags
 }
