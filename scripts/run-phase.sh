@@ -83,6 +83,19 @@ ensure_generated() {
   python3 "${repo_root}/scripts/render-config.py"
 }
 
+confirm_nexus_activation() {
+  echo "WARNING: Nexus first-run terms/license must be accepted in the UI before running nexus-config."
+  read -r -p "Have you logged in to Nexus and completed that step? [y/N]: " reply
+  case "${reply}" in
+    y|Y|yes|YES)
+      ;;
+    *)
+      echo "Aborting nexus-config. Complete Nexus first-run activation, then rerun this phase."
+      exit 1
+      ;;
+  esac
+}
+
 terraform_apply() {
   local phase_dir="$1"
   local var_file="$2"
@@ -173,6 +186,7 @@ case "$phase" in
     terraform_apply "terraform/04-segmented-vms" "generated/terraform/04-segmented-vms.auto.tfvars.json"
     ;;
   nexus-config|tf05)
+    confirm_nexus_activation
     ensure_generated
     terraform_apply "terraform/05-nexus-config" "generated/terraform/05-nexus-config.auto.tfvars.json"
     ;;
