@@ -138,6 +138,7 @@ def main() -> int:
     defaults = normalized["defaults"]
     networking = normalized["networking"]
     routeros = normalized["routeros"]
+    nexus = normalized["nexus"]
 
     common_proxmox = {
         "proxmox_api_url": proxmox["host_url"],
@@ -264,8 +265,7 @@ def main() -> int:
     }
 
     nexus_vm = next((vm for vm in normalized["core_vms"] if "nexus" in vm["ansible_groups"]), None)
-    nexus_enabled = nexus_vm is not None
-    nexus_url = None
+    nexus_url = f"https://registry.{normalized['domain']}"
     if nexus_vm:
         nexus_ui_endpoint = next(
             (
@@ -281,30 +281,16 @@ def main() -> int:
             nexus_url = f"https://{nexus_ui_endpoint['public_fqdn']}"
         elif nexus_ui_endpoint and nexus_ui_endpoint.get("local_fqdn"):
             nexus_url = f"https://{nexus_ui_endpoint['local_fqdn']}"
-        else:
-            nexus_url = f"https://registry.{normalized['domain']}"
-    linux_template_name = defaults["linux_template"].lower()
-    if "24-04" in linux_template_name or "24.04" in linux_template_name or "noble" in linux_template_name:
-        apt_distribution = "noble"
-    elif "22-04" in linux_template_name or "22.04" in linux_template_name or "jammy" in linux_template_name:
-        apt_distribution = "jammy"
-    else:
-        apt_distribution = "ubuntu"
     nexus_config_tfvars = {
-        "nexus_enabled": nexus_enabled,
         "domain": normalized["domain"],
         "nexus_url": nexus_url,
         "registry_fqdn": f"registry.{normalized['domain']}",
         "apt_fqdn": f"apt.{normalized['domain']}",
         "docker_fqdn": f"docker.{normalized['domain']}",
-        "apt_proxy_repository_name": "apt-arvan-proxy",
-        "apt_proxy_remote_url": "http://mirror.arvancloud.ir/ubuntu",
-        "apt_distribution": apt_distribution,
-        "docker_proxy_repository_name": "docker-arvan-proxy",
-        "docker_proxy_remote_url": "https://docker.arvancloud.ir",
-        "docker_proxy_http_port": 5000,
-        "docker_group_repository_name": "docker-arvan-group",
-        "docker_group_http_port": 5001,
+        "apt_proxy_repository_name": nexus["apt_proxy"]["repository_name"],
+        "apt_proxy_remote_url": nexus["apt_proxy"]["remote_url"],
+        "apt_distribution": nexus["apt_proxy"]["distribution"],
+        "docker_proxies": nexus["docker_proxies"],
     }
 
     write_json(repo_root / "generated/terraform/01-router.auto.tfvars.json", router_vm_tfvars)

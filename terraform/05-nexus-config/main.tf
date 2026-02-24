@@ -1,43 +1,32 @@
 locals {
-  nexus_status = var.nexus_enabled ? "enabled" : "disabled"
+  docker_proxy_map = {
+    for proxy in var.docker_proxies :
+    proxy.name => proxy
+  }
+  docker_upstream_hosts = toset([
+    for proxy in var.docker_proxies :
+    split("/", trimprefix(proxy.remote_url, "https://"))[0]
+    if startswith(lower(proxy.remote_url), "https://")
+  ])
 }
 
 resource "terraform_data" "validate_nexus_inputs" {
-  input = local.nexus_status
+  input = "enabled"
 
   lifecycle {
     precondition {
-      condition     = !var.nexus_enabled || (var.nexus_url != null && length(trimspace(var.nexus_url)) > 0)
-      error_message = "nexus_url must be set when nexus_enabled=true."
+      condition     = var.nexus_url != null && length(trimspace(var.nexus_url)) > 0
+      error_message = "nexus_url must be set."
     }
 
     precondition {
-      condition = (
-        !var.nexus_enabled || (
-          local.nexus_password != null && length(trimspace(local.nexus_password)) > 0
-        )
-      )
-      error_message = "Set nexus_password (or nexus_password_file) when nexus_enabled=true."
+      condition     = local.nexus_password != null && length(trimspace(local.nexus_password)) > 0
+      error_message = "Set nexus_password (or nexus_password_file)."
     }
   }
 }
 
-data "nexus_security_ssl" "docker_upstream" {
-  count = var.nexus_enabled ? 1 : 0
-
-  host = local.docker_upstream_host
-  port = 443
-}
-
-resource "nexus_security_ssl_truststore" "docker_upstream" {
-  count = var.nexus_enabled ? 1 : 0
-
-  pem = data.nexus_security_ssl.docker_upstream[0].pem
-}
-
 resource "nexus_repository_apt_proxy" "apt_arvan_proxy" {
-  count = var.nexus_enabled ? 1 : 0
-
   name   = var.apt_proxy_repository_name
   online = true
 
@@ -64,27 +53,47 @@ resource "nexus_repository_apt_proxy" "apt_arvan_proxy" {
     blocked    = false
     auto_block = true
     connection {
-      use_trust_store = true
+      use_trust_store = startswith(lower(var.apt_proxy_remote_url), "https://")
     }
   }
 
   depends_on = [terraform_data.validate_nexus_inputs]
 }
 
-resource "nexus_repository_docker_proxy" "docker_arvan_proxy" {
-  count = var.nexus_enabled ? 1 : 0
+resource "nexus_security_anonymous" "anonymous_access" {
+  enabled = true
+  user_id = "anonymous"
 
-  name   = var.docker_proxy_repository_name
+  depends_on = [terraform_data.validate_nexus_inputs]
+}
+
+data "nexus_security_ssl" "docker_upstreams" {
+  for_each = local.docker_upstream_hosts
+
+  host = each.value
+  port = 443
+}
+
+resource "nexus_security_ssl_truststore" "docker_upstreams" {
+  for_each = data.nexus_security_ssl.docker_upstreams
+
+  pem = each.value.pem
+}
+
+resource "nexus_repository_docker_proxy" "docker_proxies" {
+  for_each = local.docker_proxy_map
+
+  name   = "docker_proxy_${each.value.name}"
   online = true
 
   docker {
     force_basic_auth = false
     v1_enabled       = false
-    http_port        = var.docker_proxy_http_port
+    http_port        = each.value.http_port
   }
 
   docker_proxy {
-    index_type = "REGISTRY"
+    index_type = each.value.index_type
   }
 
   storage {
@@ -93,7 +102,7 @@ resource "nexus_repository_docker_proxy" "docker_arvan_proxy" {
   }
 
   proxy {
-    remote_url       = var.docker_proxy_remote_url
+    remote_url       = each.value.remote_url
     content_max_age  = -1
     metadata_max_age = 1440
   }
@@ -107,36 +116,12 @@ resource "nexus_repository_docker_proxy" "docker_arvan_proxy" {
     blocked    = false
     auto_block = true
     connection {
-      use_trust_store = true
+      use_trust_store = startswith(lower(each.value.remote_url), "https://")
     }
   }
 
   depends_on = [
     terraform_data.validate_nexus_inputs,
-    nexus_security_ssl_truststore.docker_upstream,
+    nexus_security_ssl_truststore.docker_upstreams,
   ]
-}
-
-resource "nexus_repository_docker_group" "docker_arvan_group" {
-  count = var.nexus_enabled ? 1 : 0
-
-  name   = var.docker_group_repository_name
-  online = true
-
-  docker {
-    force_basic_auth = false
-    v1_enabled       = false
-    http_port        = var.docker_group_http_port
-  }
-
-  storage {
-    blob_store_name                = "default"
-    strict_content_type_validation = true
-  }
-
-  group {
-    member_names = [nexus_repository_docker_proxy.docker_arvan_proxy[0].name]
-  }
-
-  depends_on = [nexus_repository_docker_proxy.docker_arvan_proxy]
 }

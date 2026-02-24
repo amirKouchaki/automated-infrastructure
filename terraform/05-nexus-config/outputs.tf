@@ -1,5 +1,5 @@
 output "nexus_phase_status" {
-  value = local.nexus_status
+  value = "enabled"
 }
 
 output "registry_fqdn" {
@@ -18,14 +18,16 @@ output "apt_proxy_repository_name" {
   value = var.apt_proxy_repository_name
 }
 
-output "docker_proxy_repository_name" {
-  value = var.docker_proxy_repository_name
+output "docker_proxy_repository_names" {
+  value = [
+    for proxy in var.docker_proxies :
+    "docker_proxy_${proxy.name}"
+  ]
 }
 
-output "docker_group_repository_name" {
-  value = var.docker_group_repository_name
-}
-
-output "docker_group_http_port" {
-  value = var.docker_group_http_port
+output "docker_proxy_http_ports" {
+  value = {
+    for proxy in var.docker_proxies :
+    "docker_proxy_${proxy.name}" => proxy.http_port
+  }
 }

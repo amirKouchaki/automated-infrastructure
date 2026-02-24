@@ -4,8 +4,7 @@
 
 - Configure Nexus repositories used by homelab clients:
   - APT proxy (upstream Arvan Ubuntu mirror)
-  - Docker proxy (upstream Arvan Docker registry mirror)
-  - Docker group (client-facing mirror connector)
+  - Multiple Docker proxy repositories (for example docker/quay/k8s/ghcr)
 
 ## Does NOT Manage
 
@@ -17,7 +16,13 @@
 - Nexus endpoint and credentials (`nexus_url`, `nexus_username`, `nexus_password` or `nexus_password_file`)
   - In this repository flow, `nexus_url` is rendered from Nexus UI endpoint hostname (for example `https://registry.<domain>`), not direct VM IP.
 - Registry FQDN context (`registry_fqdn`, `apt_fqdn`, `docker_fqdn`)
-- Repository names, upstream URLs, and Docker connector ports
+- APT repository name/upstream/distribution
+- Docker proxy list (`docker_proxies`) with:
+  - `name`
+  - `http_port`
+  - `index_type`
+  - `remote_url`
+  - These values are rendered from `config/app.yaml` (`nexus.*`) into generated tfvars.
 
 ## Outputs
 
@@ -25,7 +30,6 @@
 
 ## Idempotency Notes
 
-- Safe no-op when `nexus_enabled = false`.
 - Repository resources are declarative and re-applying converges desired state.
 
 ## Related Components

@@ -19,3 +19,26 @@ runtime:
     - WIREGUARD_ADMIN_CLIENT_PRIVATE_KEY
     - WIREGUARD_ADMIN_CLIENT_PUBLIC_KEY
     - NEXUS_ADMIN_PASSWORD
+
+nexus:
+  apt_proxy:
+    repository_name: apt-arvan-proxy
+    remote_url: http://mirror.arvancloud.ir/ubuntu
+    distribution: jammy
+  docker_proxies:
+    - name: docker
+      http_port: 5000
+      index_type: REGISTRY
+      remote_url: https://docker.arvancloud.ir
+    - name: quay
+      http_port: 5001
+      index_type: REGISTRY
+      remote_url: https://quay.io
+    - name: k8s
+      http_port: 5002
+      index_type: REGISTRY
+      remote_url: https://registry.k8s.io
+    - name: ghcr
+      http_port: 5004
+      index_type: REGISTRY
+      remote_url: https://ghcr.io

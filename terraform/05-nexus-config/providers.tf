@@ -15,10 +15,6 @@ locals {
     )
   )
   nexus_url = var.nexus_url != null ? var.nexus_url : "http://127.0.0.1:8081"
-  docker_upstream_host = split(
-    "/",
-    trimprefix(trimprefix(var.docker_proxy_remote_url, "https://"), "http://")
-  )[0]
 }
 
 provider "nexus" {

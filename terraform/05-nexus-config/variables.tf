@@ -1,8 +1,3 @@
-variable "nexus_enabled" {
-  type    = bool
-  default = false
-}
-
 variable "domain" {
   type = string
 }
@@ -50,41 +45,51 @@ variable "docker_fqdn" {
 }
 
 variable "apt_proxy_repository_name" {
-  type    = string
-  default = "apt-arvan-proxy"
+  type = string
 }
 
 variable "apt_proxy_remote_url" {
-  type    = string
-  default = "http://mirror.arvancloud.ir/ubuntu"
+  type = string
 }
 
 variable "apt_distribution" {
-  type    = string
-  default = "ubuntu"
+  type = string
 }
 
-variable "docker_proxy_repository_name" {
-  type    = string
-  default = "docker-arvan-proxy"
-}
+variable "docker_proxies" {
+  type = list(object({
+    name       = string
+    http_port  = number
+    index_type = string
+    remote_url = string
+  }))
 
-variable "docker_proxy_remote_url" {
-  type    = string
-  default = "https://docker.arvancloud.ir"
-}
+  validation {
+    condition = length(distinct([
+      for proxy in var.docker_proxies : proxy.name
+    ])) == length(var.docker_proxies)
+    error_message = "docker_proxies names must be unique."
+  }
 
-variable "docker_proxy_http_port" {
-  type    = number
-  default = 5000
-}
+  validation {
+    condition = length(distinct([
+      for proxy in var.docker_proxies : proxy.http_port
+    ])) == length(var.docker_proxies)
+    error_message = "docker_proxies http_port values must be unique."
+  }
 
-variable "docker_group_repository_name" {
-  type    = string
-  default = "docker-arvan-group"
-}
+  validation {
+    condition = alltrue([
+      for proxy in var.docker_proxies : proxy.http_port >= 1 && proxy.http_port <= 65535
+    ])
+    error_message = "docker_proxies http_port values must be in range 1..65535."
+  }
 
-variable "docker_group_http_port" {
-  type    = number
-  default = 5001
+  validation {
+    condition = alltrue([
+      for proxy in var.docker_proxies :
+      can(regex("^https?://", proxy.remote_url))
+    ])
+    error_message = "docker_proxies remote_url values must start with http:// or https://."
+  }
 }

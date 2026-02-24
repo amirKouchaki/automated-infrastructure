@@ -366,6 +366,7 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         "domain",
         "dns",
         "runtime",
+        "nexus",
         "proxmox",
         "defaults",
         "networking",
@@ -404,6 +405,86 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
     for env_name in required_env:
         if env_name not in env_values or str(env_values.get(env_name, "")).strip() == "":
             issues.missing_env_vars.append(env_name)
+
+    apt_proxy_cfg = _get(config, ["nexus", "apt_proxy"], issues) or {}
+    if not isinstance(apt_proxy_cfg, dict):
+        issues.errors.append("nexus.apt_proxy must be an object")
+        apt_proxy_cfg = {}
+    apt_proxy_repository_name = _ensure_non_empty_string(
+        apt_proxy_cfg.get("repository_name"),
+        "nexus.apt_proxy.repository_name",
+        issues,
+    )
+    apt_proxy_remote_url = _ensure_non_empty_string(
+        apt_proxy_cfg.get("remote_url"),
+        "nexus.apt_proxy.remote_url",
+        issues,
+    )
+    if apt_proxy_remote_url and not re.match(r"^https?://", apt_proxy_remote_url):
+        issues.errors.append("nexus.apt_proxy.remote_url must start with http:// or https://")
+    apt_distribution = _ensure_non_empty_string(
+        apt_proxy_cfg.get("distribution"),
+        "nexus.apt_proxy.distribution",
+        issues,
+    )
+
+    docker_proxies_raw = _get(config, ["nexus", "docker_proxies"], issues)
+    if not isinstance(docker_proxies_raw, list):
+        issues.errors.append("nexus.docker_proxies must be a list")
+        docker_proxies_raw = []
+
+    normalized_docker_proxies: List[Dict[str, Any]] = []
+    seen_proxy_names: Set[str] = set()
+    seen_proxy_ports: Set[int] = set()
+    for proxy_index, proxy_obj in enumerate(docker_proxies_raw):
+        proxy_path = f"nexus.docker_proxies[{proxy_index}]"
+        if not isinstance(proxy_obj, dict):
+            issues.errors.append(f"{proxy_path} must be an object")
+            continue
+
+        proxy_name = _ensure_non_empty_string(proxy_obj.get("name"), f"{proxy_path}.name", issues)
+        proxy_http_port = _ensure_int(proxy_obj.get("http_port"), f"{proxy_path}.http_port", issues)
+        proxy_index_type = _ensure_non_empty_string(
+            proxy_obj.get("index_type"), f"{proxy_path}.index_type", issues
+        )
+        proxy_remote_url = _ensure_non_empty_string(
+            proxy_obj.get("remote_url"), f"{proxy_path}.remote_url", issues
+        )
+
+        if proxy_http_port is not None and not (1 <= proxy_http_port <= 65535):
+            issues.errors.append(f"{proxy_path}.http_port must be in range 1..65535")
+            proxy_http_port = None
+
+        if proxy_remote_url and not re.match(r"^https?://", proxy_remote_url):
+            issues.errors.append(f"{proxy_path}.remote_url must start with http:// or https://")
+
+        if proxy_name:
+            if proxy_name in seen_proxy_names:
+                issues.errors.append(f"{proxy_path}.name duplicates {proxy_name}")
+            seen_proxy_names.add(proxy_name)
+
+        if proxy_http_port is not None:
+            if proxy_http_port in seen_proxy_ports:
+                issues.errors.append(f"{proxy_path}.http_port duplicates {proxy_http_port}")
+            seen_proxy_ports.add(proxy_http_port)
+
+        if (
+            proxy_name is not None
+            and proxy_http_port is not None
+            and proxy_index_type is not None
+            and proxy_remote_url is not None
+        ):
+            normalized_docker_proxies.append(
+                {
+                    "name": proxy_name,
+                    "http_port": proxy_http_port,
+                    "index_type": proxy_index_type,
+                    "remote_url": proxy_remote_url,
+                }
+            )
+
+    if not normalized_docker_proxies:
+        issues.errors.append("nexus.docker_proxies must include at least one proxy")
 
     proxmox = _get(config, ["proxmox"], issues) or {}
     _ensure_non_empty_string(_get(config, ["proxmox", "host_url"], issues), "proxmox.host_url", issues)
@@ -1390,6 +1471,14 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         },
         "runtime": {
             "required_env": required_env,
+        },
+        "nexus": {
+            "apt_proxy": {
+                "repository_name": apt_proxy_repository_name,
+                "remote_url": apt_proxy_remote_url,
+                "distribution": apt_distribution,
+            },
+            "docker_proxies": normalized_docker_proxies,
         },
         "proxmox": proxmox,
         "defaults": {
