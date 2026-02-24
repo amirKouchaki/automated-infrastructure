@@ -8,6 +8,30 @@ locals {
     split("/", trimprefix(proxy.remote_url, "https://"))[0]
     if startswith(lower(proxy.remote_url), "https://")
   ])
+  security_realm_name_to_id = {
+    "Local Authenticating Realm" = "NexusAuthenticatingRealm"
+    "Local Authorizing Realm"    = "NexusAuthorizingRealm"
+    "Docker Bearer Token Realm"  = "DockerToken"
+    "Docker Token Realm"         = "DockerToken"
+  }
+  docker_token_realm_name = "DockerToken"
+  current_active_security_realm_ids = distinct(compact([
+    for realm in tolist(data.nexus_security_realms.current.active) :
+    lookup(
+      local.security_realm_name_to_id,
+      try(realm.name, realm["name"], tostring(realm)),
+      try(
+        realm.id,
+        realm["id"],
+        lookup(local.security_realm_name_to_id, tostring(realm), tostring(realm))
+      )
+    )
+  ]))
+  active_security_realms_with_docker = (
+    contains(local.current_active_security_realm_ids, local.docker_token_realm_name)
+    ? local.current_active_security_realm_ids
+    : concat(local.current_active_security_realm_ids, [local.docker_token_realm_name])
+  )
 }
 
 resource "terraform_data" "validate_nexus_inputs" {
@@ -63,6 +87,14 @@ resource "nexus_repository_apt_proxy" "apt_arvan_proxy" {
 resource "nexus_security_anonymous" "anonymous_access" {
   enabled = true
   user_id = "anonymous"
+
+  depends_on = [terraform_data.validate_nexus_inputs]
+}
+
+data "nexus_security_realms" "current" {}
+
+resource "nexus_security_realms" "active" {
+  active = local.active_security_realms_with_docker
 
   depends_on = [terraform_data.validate_nexus_inputs]
 }

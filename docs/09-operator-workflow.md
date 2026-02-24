@@ -71,7 +71,7 @@ WireGuard key generation:
 - `router-config`: apply RouterOS baseline networking.
 - `core-vms`: create core Linux VMs (`is_core: true`).
 - `segmented-vms`: create non-core Linux VMs (`is_core: false`).
-- `nexus-config`: configure Nexus apt/docker repositories and connectors.
+- `nexus-config`: configure Nexus apt/docker repositories/connectors and enable Nexus anonymous mode.
 - `core-services`: baseline seed host preparation + core infra service deployment for `bind9` + `nexus`.
 - `bootstrap-clients`: apply bind9 DNS to all client hosts; non-proxy hosts use Nexus mirrors while reverse-proxy hosts keep Arvan mirrors.
 - `proxy-services`: reverse-proxy host preparation (`common` + `docker`) plus Traefik role execution.

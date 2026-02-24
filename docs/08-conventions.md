@@ -77,3 +77,9 @@
 - Service/DNS roles consume generated `services`/DNS data.
 - Application roles (for example Nexus) keep role-owned runtime variables and do not depend on project service metadata.
 - Compose port bindings in application roles are pass-through role variables; avoid strict validation logic in role tasks.
+
+## Nexus Repository Access Convention
+
+- Default policy: enable anonymous mode in Nexus for client-facing access.
+- Do not attempt to mutate internal Nexus role `nx-anonymous` in Terraform (`terraform/05-nexus-config`).
+- If additional anonymous repository privileges are needed beyond Nexus defaults, implement a dedicated custom role + custom user and bind anonymous mode to that user.

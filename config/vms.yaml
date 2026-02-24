@@ -46,9 +46,36 @@ vms:
                   cert_resolver: letsencrypt
                   service_url: http://registry.homelab.arpa:8081/repository/apt-arvan-proxy
             - name: docker
-              target_port: 5001
+              target_port: 5000
               local_fqdn: docker.homelab.arpa
               public_fqdn: docker.mumla.ir
+              params:
+                traefik:
+                  entry_points: [websecure]
+                  tls: true
+                  cert_resolver: letsencrypt
+            - name: quay
+              target_port: 5001
+              local_fqdn: quay.homelab.arpa
+              public_fqdn: quay.mumla.ir
+              params:
+                traefik:
+                  entry_points: [websecure]
+                  tls: true
+                  cert_resolver: letsencrypt
+            - name: k8s
+              target_port: 5002
+              local_fqdn: k8s.homelab.arpa
+              public_fqdn: k8s.mumla.ir
+              params:
+                traefik:
+                  entry_points: [websecure]
+                  tls: true
+                  cert_resolver: letsencrypt
+            - name: ghcr
+              target_port: 5004
+              local_fqdn: ghcr.homelab.arpa
+              public_fqdn: ghcr.mumla.ir
               params:
                 traefik:
                   entry_points: [websecure]

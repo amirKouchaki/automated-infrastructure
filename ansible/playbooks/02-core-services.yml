@@ -25,6 +25,15 @@
           - published: "8081"
             target: "8081"
             protocol: tcp
+          - published: "5000"
+            target: "5000"
+            protocol: tcp
           - published: "5001"
             target: "5001"
+            protocol: tcp
+          - published: "5002"
+            target: "5002"
+            protocol: tcp
+          - published: "5004"
+            target: "5004"
             protocol: tcp
