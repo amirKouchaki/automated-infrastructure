@@ -130,6 +130,40 @@ vms:
                   tls: true
                   cert_resolver: letsencrypt
                   service: api@internal
+  k8s:
+    - name: k8s-control-1
+      is_core: false
+      vmid_offset: 0
+      host_offset: 2
+      cpu: 4
+      memory: 4096
+      main_disk_size: 50
+      disk_profile: vm_drives
+      ansible_groups: [k8s_cluster, k8s_control_plane]
+      description: Kubernetes control plane node
+      services: []
+    - name: k8s-worker-1
+      is_core: false
+      vmid_offset: 10
+      host_offset: 12
+      cpu: 4
+      memory: 4096
+      main_disk_size: 50
+      disk_profile: vm_drives
+      ansible_groups: [k8s_cluster, k8s_worker]
+      description: Kubernetes worker node
+      services: []
+    - name: k8s-worker-2
+      is_core: false
+      vmid_offset: 11
+      host_offset: 13
+      cpu: 4
+      memory: 4096
+      main_disk_size: 50
+      disk_profile: vm_drives
+      ansible_groups: [k8s_cluster, k8s_worker]
+      description: Kubernetes worker node
+      services: []
 
   media:
     - name: homelab-essentials

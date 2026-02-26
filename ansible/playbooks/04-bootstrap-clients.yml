@@ -1,6 +1,22 @@
 ---
-- name: Bootstrap non-proxy client hosts (nexus mirrors + bind9 DNS)
+- name: Bootstrap non-proxy client hosts with common role (includes k8s nodes)
   hosts: "linux_servers:!bind9:!nexus:!reverse_proxy"
+  become: true
+  pre_tasks:
+    - name: Ensure rendered client apt mirror URI is available
+      ansible.builtin.assert:
+        that:
+          - client_apt_mirror_uri is defined
+          - client_apt_mirror_uri | string | length > 0
+        fail_msg: "client_apt_mirror_uri must be defined from generated group vars."
+
+  roles:
+    - role: common
+      vars:
+        common_apt_mirror_uri: "{{ client_apt_mirror_uri }}"
+
+- name: Bootstrap non-k8s non-proxy client hosts with docker role
+  hosts: "linux_servers:!bind9:!nexus:!reverse_proxy:!k8s_cluster"
   become: true
   pre_tasks:
     - name: Ensure bind9 DNS server IP is available
@@ -9,19 +25,14 @@
           - dns_server_ip is defined
           - dns_server_ip | string | length > 0
         fail_msg: "dns_server_ip must be defined from generated group vars."
-    - name: Ensure rendered client mirror URIs are available
+    - name: Ensure rendered client docker mirror URI is available
       ansible.builtin.assert:
         that:
-          - client_apt_mirror_uri is defined
-          - client_apt_mirror_uri | string | length > 0
           - client_docker_mirror_uri is defined
           - client_docker_mirror_uri | string | length > 0
-        fail_msg: "client_apt_mirror_uri and client_docker_mirror_uri must be defined from generated group vars."
+        fail_msg: "client_docker_mirror_uri must be defined from generated group vars."
 
   roles:
-    - role: common
-      vars:
-        common_apt_mirror_uri: "{{ client_apt_mirror_uri }}"
     - role: docker
       vars:
         docker_daemon_options:
