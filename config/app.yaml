@@ -33,15 +33,15 @@ nexus:
     - name: quay
       http_port: 5001
       index_type: REGISTRY
-      remote_url: https://quay.io
+      remote_url: https://quay.mecan.ir
     - name: k8s
       http_port: 5002
       index_type: REGISTRY
-      remote_url: https://registry.k8s.io
+      remote_url: https://k8s.mecan.ir
     - name: ghcr
       http_port: 5004
       index_type: REGISTRY
-      remote_url: https://ghcr.io
+      remote_url: https://ghcr.mecan.ir
 
 kubespray:
   offline:

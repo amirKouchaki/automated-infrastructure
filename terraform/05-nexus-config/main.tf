@@ -7,11 +7,6 @@ locals {
     for repo_name in var.raw_hosted_repositories :
     repo_name => repo_name
   }
-  docker_upstream_hosts = toset([
-    for proxy in var.docker_proxies :
-    split("/", trimprefix(proxy.remote_url, "https://"))[0]
-    if startswith(lower(proxy.remote_url), "https://")
-  ])
   security_realm_name_to_id = {
     "Local Authenticating Realm" = "NexusAuthenticatingRealm"
     "Local Authorizing Realm"    = "NexusAuthorizingRealm"
@@ -117,19 +112,6 @@ resource "nexus_security_realms" "active" {
   depends_on = [terraform_data.validate_nexus_inputs]
 }
 
-data "nexus_security_ssl" "docker_upstreams" {
-  for_each = local.docker_upstream_hosts
-
-  host = each.value
-  port = 443
-}
-
-resource "nexus_security_ssl_truststore" "docker_upstreams" {
-  for_each = data.nexus_security_ssl.docker_upstreams
-
-  pem = each.value.pem
-}
-
 resource "nexus_repository_docker_proxy" "docker_proxies" {
   for_each = local.docker_proxy_map
 
@@ -166,12 +148,11 @@ resource "nexus_repository_docker_proxy" "docker_proxies" {
     blocked    = false
     auto_block = true
     connection {
-      use_trust_store = startswith(lower(each.value.remote_url), "https://")
+      use_trust_store = false
     }
   }
 
   depends_on = [
     terraform_data.validate_nexus_inputs,
-    nexus_security_ssl_truststore.docker_upstreams,
   ]
 }
