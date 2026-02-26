@@ -580,25 +580,22 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         "kubespray.offline.files_list_relative_path",
         issues,
     )
-    kubespray_cache_dir = _ensure_repo_relative_path(
-        kubespray_offline_cfg.get("cache_dir"),
-        "kubespray.offline.cache_dir",
-        issues,
-    )
     kubespray_files_endpoint_name = _ensure_non_empty_string(
         kubespray_offline_cfg.get("files_endpoint_name"),
         "kubespray.offline.files_endpoint_name",
         issues,
     )
-    kubespray_files_repo_scheme = _ensure_non_empty_string(
-        kubespray_offline_cfg.get("files_repo_scheme"),
-        "kubespray.offline.files_repo_scheme",
+    kubespray_target_arch = _ensure_non_empty_string(
+        kubespray_offline_cfg.get("target_arch"),
+        "kubespray.offline.target_arch",
         issues,
     )
-    if kubespray_files_repo_scheme:
-        kubespray_files_repo_scheme = kubespray_files_repo_scheme.lower()
-        if kubespray_files_repo_scheme not in ("http", "https"):
-            issues.errors.append("kubespray.offline.files_repo_scheme must be one of: http, https")
+    if kubespray_target_arch:
+        kubespray_target_arch = kubespray_target_arch.lower()
+        allowed_kubespray_target_arch = {"amd64", "arm64", "arm", "ppc64le", "s390x"}
+        if kubespray_target_arch not in allowed_kubespray_target_arch:
+            allowed = ", ".join(sorted(allowed_kubespray_target_arch))
+            issues.errors.append(f"kubespray.offline.target_arch must be one of: {allowed}")
     if kubespray_submodule_path:
         kubespray_submodule_abs = (repo_root / kubespray_submodule_path).resolve()
         try:
@@ -1602,6 +1599,7 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
 
     kubespray_files_repo_host: str | None = None
     kubespray_files_repo_name: str | None = None
+    kubespray_files_target_port: int | None = None
     if kubespray_files_endpoint_name:
         kubespray_endpoint_candidates = [
             service
@@ -1627,6 +1625,13 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                 )
             else:
                 kubespray_files_repo_host = public_fqdn
+            target_port = kubespray_endpoint.get("target_port")
+            if not isinstance(target_port, int) or not (1 <= target_port <= 65535):
+                issues.errors.append(
+                    f"nexus endpoint '{kubespray_files_endpoint_name}' must define target_port in range 1..65535"
+                )
+            else:
+                kubespray_files_target_port = target_port
             traefik_cfg = {}
             params_obj = kubespray_endpoint.get("params", {})
             if isinstance(params_obj, dict):
@@ -1679,11 +1684,11 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
             "offline": {
                 "submodule_path": kubespray_submodule_path,
                 "files_list_relative_path": kubespray_files_list_relative_path,
-                "cache_dir": kubespray_cache_dir,
                 "files_endpoint_name": kubespray_files_endpoint_name,
-                "files_repo_scheme": kubespray_files_repo_scheme,
+                "target_arch": kubespray_target_arch,
                 "files_repo_host": kubespray_files_repo_host,
                 "files_raw_repository_name": kubespray_files_repo_name,
+                "files_target_port": kubespray_files_target_port,
             }
         },
         "proxmox": proxmox,

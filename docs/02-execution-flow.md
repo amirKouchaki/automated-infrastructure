@@ -17,8 +17,7 @@
 13. Deploy reverse proxies (`common` + `docker` + `traefik`): `make proxy-services`.
 14. Configure Nexus repositories through rendered Nexus UI endpoint: `make nexus-config`.
 15. Bootstrap remaining non-proxy Linux hosts to use bind9+nexus mirrors: `make bootstrap-clients`.
-16. Optional Kubespray offline file list generation: `make kubespray-offline-list`.
-17. Optional Kubespray offline file mirror sync to Nexus raw repo: `make kubespray-offline-sync`.
+16. Optional Kubespray offline file preparation and mirror sync: `make prepare-kubespray-files`.
 
 ## Phase Targets and Meaning
 
@@ -35,8 +34,7 @@ Ansible targets:
 - `make core-services`: runs `ansible/playbooks/02-core-services.yml`.
 - `make bootstrap-clients`: runs `ansible/playbooks/04-bootstrap-clients.yml`.
 - `make proxy-services`: runs `ansible/playbooks/03-reverse-proxies.yml` (`common` + `docker` + `traefik` on `reverse_proxy`).
-- `make kubespray-offline-list`: runs `scripts/kubespray_offline.py list` using rendered config.
-- `make kubespray-offline-sync`: runs `scripts/kubespray_offline.py sync` using rendered config.
+- `make prepare-kubespray-files`: runs `scripts/prepare_kubespray_files.py` to generate `files.list` and mirror missing files to Nexus raw repo via SSH on Nexus host.
 
 ## Notes
 
@@ -45,7 +43,7 @@ Ansible targets:
 - `router-config` now requires L2TP env values for policy routing: `L2TP_SERVER`, `L2TP_USER`, `L2TP_PASSWORD`, `L2TP_SHARED_SECRET`.
 - `router-config` requires WireGuard admin key pair env values; generate and write them with `make key-generate` (prompted before overwrite).
 - `nexus-config` requires `NEXUS_ADMIN_PASSWORD` and optional `NEXUS_ADMIN_USERNAME` in `.env`.
-- `kubespray-offline-sync` requires `NEXUS_ADMIN_PASSWORD` (and optionally `NEXUS_ADMIN_USERNAME`) for Nexus upload authentication.
+- `prepare-kubespray-files` requires `NEXUS_ADMIN_PASSWORD` (and optionally `NEXUS_ADMIN_USERNAME`) for Nexus upload authentication.
 - WireGuard endpoint is fixed to `routeros.static_host_ip` and port is fixed to `51820`.
 - After successful `router-config`, admin VPN client profile is exported to `generated/wireguard/admin-vpn.conf`.
 - For first-time router bootstrap, discover DHCP IP manually and set:

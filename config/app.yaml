@@ -47,6 +47,4 @@ kubespray:
   offline:
     submodule_path: kubernetes/kubespray
     files_list_relative_path: contrib/offline/temp/files.list
-    cache_dir: generated/kubespray/offline-cache
     files_endpoint_name: kubespray-files
-    files_repo_scheme: https

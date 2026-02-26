@@ -2,7 +2,7 @@
 
 ## Goal
 
-Mirror Kubespray offline artifacts into Nexus raw hosted repositories and expose them through Traefik endpoints defined in `config/vms.yaml`.
+Prepare Kubespray offline artifacts and mirror missing files into Nexus raw hosted repositories, exposed through Traefik endpoints defined in `config/vms.yaml`.
 
 ## Prerequisites
 
@@ -21,9 +21,8 @@ Defined in `config/app.yaml`:
 - `nexus.raw_hosted_repositories`: list of raw hosted repository names (kebab-case).
 - `kubespray.offline.submodule_path`
 - `kubespray.offline.files_list_relative_path`
-- `kubespray.offline.cache_dir`
 - `kubespray.offline.files_endpoint_name`
-- `kubespray.offline.files_repo_scheme`
+- `kubespray.offline.target_arch` (for example `amd64`; sourced from `KUBESPRAY_OFFLINE_TARGET_ARCH`)
 
 Defined in `config/vms.yaml`:
 
@@ -36,18 +35,19 @@ Validation is enforced by `scripts/config_engine.py`.
 
 ## Commands
 
-1. Generate list:
-   - `make kubespray-offline-list`
-2. Sync files to Nexus raw repository:
-   - `make kubespray-offline-sync`
+1. Prepare and sync in one step:
+   - `make prepare-kubespray-files`
+   - (runs `scripts/prepare_kubespray_files.py`)
 
-The sync command behavior:
+The command behavior:
 
-- Reads URLs from configured `files.list`.
-- Downloads to configured cache dir, preserving `<origin-host>/<origin-path>`.
-- Uploads to `<scheme>://<files-endpoint-public-fqdn>/<origin-host>/<origin-path>`.
-- Skips already existing destination files by default (HEAD check).
-- Use `python3 scripts/kubespray_offline.py --config-dir config --env-file .env sync --force` to overwrite.
+- Generates Kubespray `files.list` from the configured Kubespray path.
+- Forces list generation variables for Linux target (`ansible_system=Linux`) and configured target architecture.
+- Reads URLs from that `files.list`.
+- Downloads files locally into `generated/kubespray/` (reuses local cache when valid).
+- Rsyncs local cache to a temporary directory on Nexus host under `/tmp/ai-homelab-kubespray-files/upload-temp/`.
+- Uploads missing files from that Nexus temp directory to `http://127.0.0.1:<files_target_port>/repository/<raw-repository>/<origin-host>/<origin-path>`.
+- Skips uploads for files that already exist in Nexus raw repository (HEAD check).
 
 ## URL/Path Behavior
 
@@ -73,7 +73,7 @@ Traefik maps that request to Nexus raw path:
 - Render/validation failure:
   - Run `make validate` and fix contract errors in `config/app.yaml` or `config/vms.yaml`.
 - Missing list file:
-  - Run `make kubespray-offline-list` first.
+  - Run `make prepare-kubespray-files`; it generates `files.list` before sync.
 - Nexus auth failure on sync:
   - Verify `.env` has valid `NEXUS_ADMIN_PASSWORD` and optional `NEXUS_ADMIN_USERNAME`.
 - Endpoint mismatch:
@@ -82,4 +82,3 @@ Traefik maps that request to Nexus raw path:
   - Confirm endpoint `add_prefix` repo exists in `nexus.raw_hosted_repositories`.
 - Verify a synced file:
   - `curl -I https://<files-endpoint-public-fqdn>/<origin-host>/<origin-path>`
-

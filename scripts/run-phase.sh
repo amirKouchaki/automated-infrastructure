@@ -13,8 +13,8 @@ Ansible phases:
   bootstrap-clients | ansible-clients
   bootstrap-hosts | bootstrap-seed | ansible-bootstrap | ansible-seed | proxy-services
 
-Kubespray offline phases:
-  kubespray-offline-list | kubespray-offline-sync
+Kubespray offline phase:
+  prepare-kubespray-files
 
 Utility:
   render
@@ -162,6 +162,8 @@ ansible_run() {
   local root_ansible_config="${repo_root}/ansible.cfg"
   local repo_ansible_config="${repo_root}/ansible/ansible.cfg"
 
+  load_env_file
+
   if [[ -x "${repo_root}/.venv-ansible/bin/ansible-playbook" ]]; then
     ansible_playbook_bin="${repo_root}/.venv-ansible/bin/ansible-playbook"
   fi
@@ -233,19 +235,11 @@ case "$phase" in
     ensure_generated
     ansible_run "ansible/playbooks/03-reverse-proxies.yml"
     ;;
-  kubespray-offline-list)
+  prepare-kubespray-files)
     ensure_generated
-    python3 "${repo_root}/scripts/kubespray_offline.py" \
+    python3 "${repo_root}/scripts/prepare_kubespray_files.py" \
       --config-dir config \
-      --env-file .env \
-      list
-    ;;
-  kubespray-offline-sync)
-    ensure_generated
-    python3 "${repo_root}/scripts/kubespray_offline.py" \
-      --config-dir config \
-      --env-file .env \
-      sync
+      --env-file .env
     ;;
   *)
     usage

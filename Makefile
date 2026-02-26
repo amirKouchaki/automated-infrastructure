@@ -14,8 +14,7 @@
 #  11) make proxy-services
 #  12) make nexus-config
 #  13) make bootstrap-clients
-#  14) make kubespray-offline-list (optional)
-#  15) make kubespray-offline-sync (optional)
+#  14) make prepare-kubespray-files (optional)
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
@@ -44,8 +43,7 @@ help:
 	@echo " 11) make proxy-services"
 	@echo " 12) make nexus-config"
 	@echo " 13) make bootstrap-clients"
-	@echo " 14) make kubespray-offline-list (optional)"
-	@echo " 15) make kubespray-offline-sync (optional)"
+	@echo " 14) make prepare-kubespray-files (optional)"
 	@echo ""
 	@echo "Setup:"
 	@echo "  setup                Create local venv + install Python deps + collections"
@@ -75,8 +73,7 @@ help:
 	@echo "  (legacy aliases still work: tf01..tf05, ansible-bootstrap/seed/core/clients/proxies)"
 	@echo ""
 	@echo "Kubespray offline targets:"
-	@echo "  kubespray-offline-list  Generate Kubespray offline files.list"
-	@echo "  kubespray-offline-sync  Mirror Kubespray offline files.list artifacts to Nexus raw repo"
+	@echo "  prepare-kubespray-files  Generate Kubespray files.list and mirror files to Nexus raw repo"
 	@echo ""
 	@echo "Utilities:"
 	@echo "  fmt                  Terraform fmt"
@@ -194,15 +191,10 @@ core-services:
 proxy-services:
 	./scripts/run-phase.sh proxy-services
 
-.PHONY: kubespray-offline-list
-# Generate Kubespray offline files.list from configured Kubespray submodule path.
-kubespray-offline-list:
-	./scripts/run-phase.sh kubespray-offline-list
-
-.PHONY: kubespray-offline-sync
-# Download and upload Kubespray offline file artifacts to configured Nexus raw repo endpoint.
-kubespray-offline-sync:
-	./scripts/run-phase.sh kubespray-offline-sync
+.PHONY: prepare-kubespray-files
+# Generate Kubespray offline files.list and mirror files to configured Nexus raw repo endpoint.
+prepare-kubespray-files:
+	./scripts/run-phase.sh prepare-kubespray-files
 
 .PHONY: ansible
 # Run services/proxy/repo config/client sequence in strict order.

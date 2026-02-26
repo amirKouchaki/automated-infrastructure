@@ -32,11 +32,11 @@ Kubespray offline files model:
 
 - `app.yaml` `kubespray.offline.submodule_path`: repository-relative path to Kubespray checkout.
 - `app.yaml` `kubespray.offline.files_list_relative_path`: path inside Kubespray checkout to `files.list`.
-- `app.yaml` `kubespray.offline.cache_dir`: repository-relative local cache path used by sync.
 - `app.yaml` `kubespray.offline.files_endpoint_name`: Nexus endpoint name from `vms.yaml` used for file uploads/downloads.
-- `app.yaml` `kubespray.offline.files_repo_scheme`: URL scheme (`http` or `https`) for files endpoint access.
+- `app.yaml` `kubespray.offline.target_arch`: target artifact architecture used when generating `files.list` (default via env: `KUBESPRAY_OFFLINE_TARGET_ARCH=amd64`).
 - In `vms.yaml`, that endpoint must be an enabled Nexus endpoint with:
   - `public_fqdn`
+  - `target_port`
   - `params.traefik.add_prefix` in form `/repository/<raw-repo-name>`
 - `<raw-repo-name>` in endpoint `add_prefix` must exist in `nexus.raw_hosted_repositories`.
 
