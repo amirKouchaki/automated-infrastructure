@@ -63,6 +63,9 @@ WireGuard key generation:
   - `make nexus-config`
   - `make bootstrap-clients`
   - `make ansible` runs full service sequencing (`core-services -> proxy-services -> nexus-config -> bootstrap-clients`)
+- Kubespray offline files:
+  - `make kubespray-offline-list`
+  - `make kubespray-offline-sync`
 - Legacy aliases still available for transition: `tf01..tf05`, `ansible-bootstrap`, `ansible-seed`, `ansible-core`, `ansible-clients`, `ansible-proxies`
 
 ## Human-Readable Phase Names
@@ -71,10 +74,12 @@ WireGuard key generation:
 - `router-config`: apply RouterOS baseline networking.
 - `core-vms`: create core Linux VMs (`is_core: true`).
 - `segmented-vms`: create non-core Linux VMs (`is_core: false`).
-- `nexus-config`: configure Nexus apt/docker repositories/connectors and enable Nexus anonymous mode.
+- `nexus-config`: configure Nexus apt/docker/raw repositories/connectors and enable Nexus anonymous mode.
 - `core-services`: baseline seed host preparation + core infra service deployment for `bind9` + `nexus`.
 - `bootstrap-clients`: bootstrap non-proxy client hosts to use Nexus mirrors.
 - `proxy-services`: reverse-proxy host preparation (`common` + `docker`) plus Traefik role execution.
+- `kubespray-offline-list`: generate Kubespray `files.list` using config-defined Kubespray submodule path.
+- `kubespray-offline-sync`: mirror URLs from `files.list` into the config-defined Nexus raw hosted repository endpoint.
 
 ## Notes
 
@@ -84,3 +89,5 @@ WireGuard key generation:
 - `generated/` is gitignored because render outputs can contain sensitive runtime data.
 - `router-config` exports generated admin client profile to `generated/wireguard/admin-vpn.conf`.
 - Admin WireGuard profile DNS is always set to `bind9` VM IP.
+- `nexus-config` prompts for first-run activation confirmation and prints the rendered Nexus login URL before apply.
+- `kubespray-offline-sync` skips already-uploaded files by default; use `python3 scripts/kubespray_offline.py sync --force` when you need overwrite behavior.

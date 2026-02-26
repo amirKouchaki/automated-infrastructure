@@ -22,6 +22,24 @@ Common environment-driven settings:
 - `DNS_ZONES` (comma-separated DNS zones, for example `mumla.ir,homelab.arpa`)
 - `NEXUS_APT_DISTRIBUTION` (APT distribution codename, for example `noble`)
 
+Nexus repository model:
+
+- `app.yaml` `nexus.apt_proxy`: managed APT proxy repository contract.
+- `app.yaml` `nexus.docker_proxies`: managed Docker proxy list contract.
+- `app.yaml` `nexus.raw_hosted_repositories`: managed raw hosted repository names (kebab-case).
+
+Kubespray offline files model:
+
+- `app.yaml` `kubespray.offline.submodule_path`: repository-relative path to Kubespray checkout.
+- `app.yaml` `kubespray.offline.files_list_relative_path`: path inside Kubespray checkout to `files.list`.
+- `app.yaml` `kubespray.offline.cache_dir`: repository-relative local cache path used by sync.
+- `app.yaml` `kubespray.offline.files_endpoint_name`: Nexus endpoint name from `vms.yaml` used for file uploads/downloads.
+- `app.yaml` `kubespray.offline.files_repo_scheme`: URL scheme (`http` or `https`) for files endpoint access.
+- In `vms.yaml`, that endpoint must be an enabled Nexus endpoint with:
+  - `public_fqdn`
+  - `params.traefik.add_prefix` in form `/repository/<raw-repo-name>`
+- `<raw-repo-name>` in endpoint `add_prefix` must exist in `nexus.raw_hosted_repositories`.
+
 Scope note:
 
 - `defaults.yaml` is for infrastructure/provisioning defaults only.

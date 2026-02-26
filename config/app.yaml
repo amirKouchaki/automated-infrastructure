@@ -23,6 +23,8 @@ nexus:
     repository_name: apt-arvan-proxy
     remote_url: http://mirror.arvancloud.ir/ubuntu
     distribution: ${NEXUS_APT_DISTRIBUTION:-noble}
+  raw_hosted_repositories:
+    - kubespray-files
   docker_proxies:
     - name: docker
       http_port: 5000
@@ -40,3 +42,11 @@ nexus:
       http_port: 5004
       index_type: REGISTRY
       remote_url: https://ghcr.io
+
+kubespray:
+  offline:
+    submodule_path: kubernetes/kubespray
+    files_list_relative_path: contrib/offline/temp/files.list
+    cache_dir: generated/kubespray/offline-cache
+    files_endpoint_name: kubespray-files
+    files_repo_scheme: https

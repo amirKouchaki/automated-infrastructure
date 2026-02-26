@@ -8,7 +8,7 @@ This repository provides a phased, idempotent homelab automation workflow built 
 2. `02-router-config` - RouterOS interface/VLAN/NAT/firewall baseline configuration
 3. `03-core-vms` - Linux VMs marked `is_core: true` in `config/vms.yaml`
 4. `04-segmented-vms` - Linux VMs marked `is_core: false` in `config/vms.yaml`
-5. `05-nexus-config` - Nexus apt/docker repository configuration
+5. `05-nexus-config` - Nexus apt/docker/raw repository configuration
 
 ## Key Rules
 
@@ -41,9 +41,11 @@ This repository provides a phased, idempotent homelab automation workflow built 
 10. Run `make core-vms`.
 11. Run `make segmented-vms`.
 12. Run `make core-services` (bootstrap `bind9` + `nexus`, then deploy their services).
-13. Run `make proxy-services` (applies `common` + `docker` + `traefik` on reverse-proxy hosts and renders Traefik routes for registry/apt/docker hostnames).
-14. Run `make nexus-config` (configure Nexus apt/docker repositories through Nexus UI endpoint).
+13. Run `make proxy-services` (applies `common` + `docker` + `traefik` on reverse-proxy hosts and renders Traefik routes for public endpoints defined in `config/vms.yaml`).
+14. Run `make nexus-config` (configure Nexus repositories through the rendered Nexus UI endpoint).
 15. Run `make bootstrap-clients` (switch non-proxy hosts to bind9+nexus mirrors).
+16. Optional: Run `make kubespray-offline-list` (generate Kubespray `files.list` from configured Kubespray path).
+17. Optional: Run `make kubespray-offline-sync` (mirror Kubespray offline files into configured Nexus raw hosted repo endpoint).
 
 Router bootstrap note:
 
@@ -73,6 +75,8 @@ Router bootstrap note:
 - `make core-services` bootstraps seed hosts and deploys bind9+nexus services.
 - `make bootstrap-clients` bootstraps non-proxy Linux hosts with bind9+nexus mirrors.
 - `make proxy-services` applies `common` + `docker` + `traefik` roles on reverse-proxy hosts.
+- `make kubespray-offline-list` generates Kubespray offline `files.list` from config-defined Kubespray path.
+- `make kubespray-offline-sync` syncs Kubespray offline artifacts to the config-defined Nexus raw endpoint.
 - `make ansible` runs service sequencing in strict order (`core-services -> proxy-services -> nexus-config -> bootstrap-clients`).
 - `make all` runs `validate + render`.
 - `make key-generate` generates and writes stable WireGuard server/client key pairs into `.env`.
@@ -80,4 +84,4 @@ Router bootstrap note:
 
 ## Documentation Contract
 
-Canonical docs live in `docs/00` through `docs/09`. Structural or behavior changes must update those docs and impacted component `README.md` files.
+Canonical docs live in `docs/00` through `docs/10`. Structural or behavior changes must update those docs and impacted component `README.md` files.

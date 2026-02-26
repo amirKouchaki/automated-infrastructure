@@ -6,6 +6,13 @@ output "apt_proxy_repository_name" {
   value = var.apt_proxy_repository_name
 }
 
+output "raw_hosted_repository_names" {
+  value = [
+    for repo_name in var.raw_hosted_repositories :
+    repo_name
+  ]
+}
+
 output "docker_proxy_repository_names" {
   value = [
     for proxy in var.docker_proxies :

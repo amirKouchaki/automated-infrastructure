@@ -45,7 +45,18 @@ vms:
                   tls: true
                   cert_resolver: letsencrypt
                   service_url: http://registry.homelab.arpa:8081
-                  add_prefix: /repository/apt-arvan-proxy
+                  add_prefix: /repository/apt-arvan-proxy # LATER should change to apt-proxy
+            - name: kubespray-files
+              target_port: 8081
+              local_fqdn: kubespray-files.homelab.arpa
+              public_fqdn: kubespray-files.mumla.ir
+              params:
+                traefik:
+                  entry_points: [websecure]
+                  tls: true
+                  cert_resolver: letsencrypt
+                  service_url: http://registry.homelab.arpa:8081
+                  add_prefix: /repository/kubespray-files
             - name: docker
               target_port: 5000
               local_fqdn: docker.homelab.arpa

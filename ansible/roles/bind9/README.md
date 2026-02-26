@@ -30,6 +30,7 @@
 
 - Template rendering and directory/file tasks are deterministic.
 - Compose deployment converges on reruns.
+- Bind9 container restart is handler-driven and runs only when bind config/zone content changes.
 
 ## Related Components
 

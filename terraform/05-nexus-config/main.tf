@@ -3,6 +3,10 @@ locals {
     for proxy in var.docker_proxies :
     proxy.name => proxy
   }
+  raw_hosted_repository_map = {
+    for repo_name in var.raw_hosted_repositories :
+    repo_name => repo_name
+  }
   docker_upstream_hosts = toset([
     for proxy in var.docker_proxies :
     split("/", trimprefix(proxy.remote_url, "https://"))[0]
@@ -32,6 +36,20 @@ locals {
     ? local.current_active_security_realm_ids
     : concat(local.current_active_security_realm_ids, [local.docker_token_realm_name])
   )
+}
+
+resource "nexus_repository_raw_hosted" "raw_hosted_repositories" {
+  for_each = local.raw_hosted_repository_map
+
+  name   = each.value
+  online = true
+
+  storage {
+    blob_store_name                = "default"
+    strict_content_type_validation = true
+  }
+
+  depends_on = [terraform_data.validate_nexus_inputs]
 }
 
 resource "terraform_data" "validate_nexus_inputs" {

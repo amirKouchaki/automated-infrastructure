@@ -45,6 +45,25 @@ variable "apt_distribution" {
   type = string
 }
 
+variable "raw_hosted_repositories" {
+  type = list(string)
+
+  validation {
+    condition = length(distinct([
+      for repo in var.raw_hosted_repositories : repo
+    ])) == length(var.raw_hosted_repositories)
+    error_message = "raw_hosted_repositories names must be unique."
+  }
+
+  validation {
+    condition = alltrue([
+      for repo in var.raw_hosted_repositories :
+      can(regex("^[a-z0-9]+(?:-[a-z0-9]+)*$", repo))
+    ])
+    error_message = "raw_hosted_repositories names must be kebab-case (lowercase letters, numbers, hyphens)."
+  }
+}
+
 variable "docker_proxies" {
   type = list(object({
     name       = string

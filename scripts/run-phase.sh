@@ -13,6 +13,9 @@ Ansible phases:
   bootstrap-clients | ansible-clients
   bootstrap-hosts | bootstrap-seed | ansible-bootstrap | ansible-seed | proxy-services
 
+Kubespray offline phases:
+  kubespray-offline-list | kubespray-offline-sync
+
 Utility:
   render
 
@@ -84,7 +87,31 @@ ensure_generated() {
 }
 
 confirm_nexus_activation() {
+  local nexus_url=""
+  local nexus_tfvars="${repo_root}/generated/terraform/05-nexus-config.auto.tfvars.json"
+  if [[ -f "${nexus_tfvars}" ]]; then
+    nexus_url="$(
+      python3 - "${nexus_tfvars}" <<'PY'
+import json
+import sys
+
+path = sys.argv[1]
+try:
+    with open(path, "r", encoding="utf-8") as handle:
+        data = json.load(handle)
+except Exception:
+    print("")
+else:
+    value = data.get("nexus_url")
+    print(value.strip() if isinstance(value, str) else "")
+PY
+    )"
+  fi
+
   echo "WARNING: Nexus first-run terms/license must be accepted in the UI before running nexus-config."
+  if [[ -n "${nexus_url}" ]]; then
+    echo "Nexus login URL: ${nexus_url}"
+  fi
   read -r -p "Have you logged in to Nexus and completed that step? [y/N]: " reply
   case "${reply}" in
     y|Y|yes|YES)
@@ -186,8 +213,8 @@ case "$phase" in
     terraform_apply "terraform/04-segmented-vms" "generated/terraform/04-segmented-vms.auto.tfvars.json"
     ;;
   nexus-config|tf05)
-    confirm_nexus_activation
     ensure_generated
+    confirm_nexus_activation
     terraform_apply "terraform/05-nexus-config" "generated/terraform/05-nexus-config.auto.tfvars.json"
     ;;
   bootstrap-hosts|ansible-bootstrap|bootstrap-seed|ansible-seed)
@@ -205,6 +232,20 @@ case "$phase" in
   proxy-services|ansible-proxies)
     ensure_generated
     ansible_run "ansible/playbooks/03-reverse-proxies.yml"
+    ;;
+  kubespray-offline-list)
+    ensure_generated
+    python3 "${repo_root}/scripts/kubespray_offline.py" \
+      --config-dir config \
+      --env-file .env \
+      list
+    ;;
+  kubespray-offline-sync)
+    ensure_generated
+    python3 "${repo_root}/scripts/kubespray_offline.py" \
+      --config-dir config \
+      --env-file .env \
+      sync
     ;;
   *)
     usage

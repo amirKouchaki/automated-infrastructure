@@ -61,6 +61,7 @@
     owner: root
     group: root
     mode: "0644"
+  notify: Restart bind9 container
 
 - name: Ensure bind9 base data directory exists
   ansible.builtin.file:
@@ -84,12 +85,17 @@
 
 - name: Copy bind9 static configs
   ansible.builtin.copy:
-    src: "bind9-configs/"
-    dest: "{{ bind9_data_full_path }}/configs"
+    src: "bind9-configs/{{ item }}"
+    dest: "{{ bind9_data_full_path }}/configs/{{ item }}"
     owner: "101"
     group: "101"
-    mode: "0755"
-    directory_mode: "0755"
+    mode: "0644"
+  loop:
+    - named.conf
+    - named.conf.options
+  loop_control:
+    label: "{{ item }}"
+  notify: Restart bind9 container
 
 - name: Render named.conf.local with configured zones
   ansible.builtin.template:
@@ -98,6 +104,7 @@
     owner: "101"
     group: "101"
     mode: "0644"
+  notify: Restart bind9 container
 
 - name: Ensure zones directory exists
   ansible.builtin.file:
@@ -121,6 +128,7 @@
     zone: "{{ item }}"
     zone_serial: "{{ bind9_zone_serial }}"
     zone_records: "{{ bind9_dns_records | selectattr('zone', 'equalto', item) | list }}"
+  notify: Restart bind9 container
 
 - name: Disable DNSStubListener in systemd-resolved
   ansible.builtin.copy:
@@ -131,17 +139,11 @@
     content: |
       [Resolve]
       DNSStubListener=no
+  notify: Restart systemd-resolved
 
 - name: Pull docker compose images
   community.docker.docker_compose_v2_pull:
     project_src: "{{ bind9_base_path }}"
-
-- name: Restart systemd-resolved
-  ansible.builtin.systemd:
-    name: systemd-resolved
-    state: restarted
-    enabled: true
-  changed_when: false
 
 - name: Deploy docker compose for bind9
   community.docker.docker_compose_v2:

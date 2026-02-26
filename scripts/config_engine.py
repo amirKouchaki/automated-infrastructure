@@ -328,6 +328,24 @@ def _is_kebab_name(value: str) -> bool:
     return bool(re.match(r"^[a-z0-9]+(?:-[a-z0-9]+)*$", value))
 
 
+def _ensure_repo_relative_path(
+    value: Any,
+    field_name: str,
+    issues: ValidationIssues,
+) -> str | None:
+    path_value = _ensure_non_empty_string(value, field_name, issues)
+    if path_value is None:
+        return None
+    path_obj = Path(path_value)
+    if path_obj.is_absolute():
+        issues.errors.append(f"{field_name} must be repository-relative")
+        return None
+    if ".." in path_obj.parts:
+        issues.errors.append(f"{field_name} must not escape repository root")
+        return None
+    return path_value
+
+
 def _parse_fqdn(
     value: str,
     field_name: str,
@@ -381,12 +399,14 @@ def _parse_zone_name(
 
 def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -> Dict[str, Any]:
     issues = ValidationIssues()
+    repo_root = Path(__file__).resolve().parents[1]
 
     required_top = [
         "app_name",
         "dns",
         "runtime",
         "nexus",
+        "kubespray",
         "proxmox",
         "defaults",
         "networking",
@@ -518,6 +538,78 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
 
     if not normalized_docker_proxies:
         issues.errors.append("nexus.docker_proxies must include at least one proxy")
+
+    raw_hosted_repositories_raw = _get(config, ["nexus", "raw_hosted_repositories"], issues)
+    raw_hosted_repositories_list = _ensure_string_list(
+        raw_hosted_repositories_raw,
+        "nexus.raw_hosted_repositories",
+        issues,
+    )
+    normalized_raw_hosted_repositories: List[str] = []
+    seen_raw_hosted_repositories: Set[str] = set()
+    for repo_index, repo_name in enumerate(raw_hosted_repositories_list):
+        field_name = f"nexus.raw_hosted_repositories[{repo_index}]"
+        if not _is_kebab_name(repo_name):
+            issues.errors.append(
+                f"{field_name} must be kebab-case (lowercase letters, numbers, hyphens)"
+            )
+            continue
+        if repo_name in seen_raw_hosted_repositories:
+            issues.errors.append(f"{field_name} duplicates {repo_name}")
+            continue
+        seen_raw_hosted_repositories.add(repo_name)
+        normalized_raw_hosted_repositories.append(repo_name)
+    if not normalized_raw_hosted_repositories:
+        issues.errors.append("nexus.raw_hosted_repositories must include at least one repository")
+
+    kubespray_cfg = _get(config, ["kubespray"], issues) or {}
+    if not isinstance(kubespray_cfg, dict):
+        issues.errors.append("kubespray must be an object")
+        kubespray_cfg = {}
+    kubespray_offline_cfg = _get(config, ["kubespray", "offline"], issues) or {}
+    if not isinstance(kubespray_offline_cfg, dict):
+        issues.errors.append("kubespray.offline must be an object")
+        kubespray_offline_cfg = {}
+    kubespray_submodule_path = _ensure_repo_relative_path(
+        kubespray_offline_cfg.get("submodule_path"),
+        "kubespray.offline.submodule_path",
+        issues,
+    )
+    kubespray_files_list_relative_path = _ensure_repo_relative_path(
+        kubespray_offline_cfg.get("files_list_relative_path"),
+        "kubespray.offline.files_list_relative_path",
+        issues,
+    )
+    kubespray_cache_dir = _ensure_repo_relative_path(
+        kubespray_offline_cfg.get("cache_dir"),
+        "kubespray.offline.cache_dir",
+        issues,
+    )
+    kubespray_files_endpoint_name = _ensure_non_empty_string(
+        kubespray_offline_cfg.get("files_endpoint_name"),
+        "kubespray.offline.files_endpoint_name",
+        issues,
+    )
+    kubespray_files_repo_scheme = _ensure_non_empty_string(
+        kubespray_offline_cfg.get("files_repo_scheme"),
+        "kubespray.offline.files_repo_scheme",
+        issues,
+    )
+    if kubespray_files_repo_scheme:
+        kubespray_files_repo_scheme = kubespray_files_repo_scheme.lower()
+        if kubespray_files_repo_scheme not in ("http", "https"):
+            issues.errors.append("kubespray.offline.files_repo_scheme must be one of: http, https")
+    if kubespray_submodule_path:
+        kubespray_submodule_abs = (repo_root / kubespray_submodule_path).resolve()
+        try:
+            kubespray_submodule_abs.relative_to(repo_root)
+        except ValueError:
+            issues.errors.append("kubespray.offline.submodule_path must stay inside repository root")
+        else:
+            if not kubespray_submodule_abs.exists():
+                issues.errors.append(
+                    f"kubespray.offline.submodule_path not found: {kubespray_submodule_abs}"
+                )
 
     proxmox = _get(config, ["proxmox"], issues) or {}
     _ensure_non_empty_string(_get(config, ["proxmox", "host_url"], issues), "proxmox.host_url", issues)
@@ -1508,6 +1600,61 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
     dns_records.sort(key=lambda item: (item["zone"], item["name"], item["target_ip"]))
     bind9_zones = sorted(bind9_zones_set)
 
+    kubespray_files_repo_host: str | None = None
+    kubespray_files_repo_name: str | None = None
+    if kubespray_files_endpoint_name:
+        kubespray_endpoint_candidates = [
+            service
+            for service in normalized_services
+            if service["service_name"] == "nexus"
+            and service["endpoint_name"] == kubespray_files_endpoint_name
+            and service["enabled"]
+        ]
+        if not kubespray_endpoint_candidates:
+            issues.errors.append(
+                f"kubespray.offline.files_endpoint_name '{kubespray_files_endpoint_name}' does not resolve to an enabled nexus endpoint"
+            )
+        elif len(kubespray_endpoint_candidates) > 1:
+            issues.errors.append(
+                f"kubespray.offline.files_endpoint_name '{kubespray_files_endpoint_name}' resolves to multiple enabled nexus endpoints"
+            )
+        else:
+            kubespray_endpoint = kubespray_endpoint_candidates[0]
+            public_fqdn = kubespray_endpoint.get("public_fqdn")
+            if not isinstance(public_fqdn, str) or not public_fqdn.strip():
+                issues.errors.append(
+                    f"nexus endpoint '{kubespray_files_endpoint_name}' must define public_fqdn"
+                )
+            else:
+                kubespray_files_repo_host = public_fqdn
+            traefik_cfg = {}
+            params_obj = kubespray_endpoint.get("params", {})
+            if isinstance(params_obj, dict):
+                traefik_value = params_obj.get("traefik", {})
+                if isinstance(traefik_value, dict):
+                    traefik_cfg = traefik_value
+            add_prefix_value = traefik_cfg.get("add_prefix")
+            if not isinstance(add_prefix_value, str) or not add_prefix_value.strip():
+                issues.errors.append(
+                    f"nexus endpoint '{kubespray_files_endpoint_name}' must set params.traefik.add_prefix"
+                )
+            else:
+                add_prefix = add_prefix_value.strip()
+                add_prefix_match = re.match(
+                    r"^/repository/([a-z0-9]+(?:-[a-z0-9]+)*)/?$",
+                    add_prefix,
+                )
+                if not add_prefix_match:
+                    issues.errors.append(
+                        f"nexus endpoint '{kubespray_files_endpoint_name}' params.traefik.add_prefix must match /repository/<kebab-repo-name>"
+                    )
+                else:
+                    kubespray_files_repo_name = add_prefix_match.group(1)
+                    if kubespray_files_repo_name not in normalized_raw_hosted_repositories:
+                        issues.errors.append(
+                            f"nexus endpoint '{kubespray_files_endpoint_name}' add_prefix repository '{kubespray_files_repo_name}' is not present in nexus.raw_hosted_repositories"
+                        )
+
     if issues.has_issues():
         raise ConfigValidationError(issues)
 
@@ -1525,7 +1672,19 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                 "remote_url": apt_proxy_remote_url,
                 "distribution": apt_distribution,
             },
+            "raw_hosted_repositories": normalized_raw_hosted_repositories,
             "docker_proxies": normalized_docker_proxies,
+        },
+        "kubespray": {
+            "offline": {
+                "submodule_path": kubespray_submodule_path,
+                "files_list_relative_path": kubespray_files_list_relative_path,
+                "cache_dir": kubespray_cache_dir,
+                "files_endpoint_name": kubespray_files_endpoint_name,
+                "files_repo_scheme": kubespray_files_repo_scheme,
+                "files_repo_host": kubespray_files_repo_host,
+                "files_raw_repository_name": kubespray_files_repo_name,
+            }
         },
         "proxmox": proxmox,
         "defaults": {

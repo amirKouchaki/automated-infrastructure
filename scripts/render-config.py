@@ -339,6 +339,7 @@ def main() -> int:
         "apt_proxy_repository_name": nexus["apt_proxy"]["repository_name"],
         "apt_proxy_remote_url": nexus["apt_proxy"]["remote_url"],
         "apt_distribution": nexus["apt_proxy"]["distribution"],
+        "raw_hosted_repositories": nexus["raw_hosted_repositories"],
         "docker_proxies": nexus["docker_proxies"],
     }
 

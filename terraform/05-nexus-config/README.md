@@ -5,6 +5,7 @@
 - Configure Nexus repositories used by homelab clients:
   - APT proxy (upstream Arvan Ubuntu mirror)
   - Multiple Docker proxy repositories (for example docker/quay/k8s/ghcr)
+  - Raw hosted repositories (for example Kubespray offline file mirror)
 - Configure anonymous access baseline for managed repositories:
   - enable Nexus anonymous access
   - keep anonymous user as `anonymous` (Nexus internal role behavior)
@@ -27,6 +28,8 @@
   - `remote_url`
   - Docker repository naming pattern is `docker-proxy-<name>` (hyphen only).
   - These values are rendered from `config/app.yaml` (`nexus.*`) into generated tfvars.
+- Raw hosted repository list (`raw_hosted_repositories`) with kebab-case names.
+  - These values are rendered from `config/app.yaml` (`nexus.raw_hosted_repositories`) into generated tfvars.
 
 ## Provider Version
 
@@ -34,7 +37,10 @@
 
 ## Outputs
 
-- Phase status and repository naming outputs for downstream operator visibility
+- Phase status and repository naming outputs for downstream operator visibility:
+  - APT proxy repository name
+  - Docker proxy repository names/ports
+  - Raw hosted repository names
 
 ## Idempotency Notes
 
