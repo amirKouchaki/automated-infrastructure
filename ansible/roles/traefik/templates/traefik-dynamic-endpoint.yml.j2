@@ -18,6 +18,12 @@
 {% set endpoint_url = traefik_config.get("service_url", endpoint_default_url) %}
 {% set endpoint_add_prefix = traefik_config.get("add_prefix", "") %}
 {% set endpoint_has_add_prefix = endpoint_add_prefix | string | length > 0 %}
+{% set endpoint_source_cidrs = endpoint.get("allowed_source_cidrs", []) %}
+{% if endpoint_source_cidrs is string %}
+{% set endpoint_source_cidrs = [endpoint_source_cidrs] %}
+{% endif %}
+{% set endpoint_source_cidrs = endpoint_source_cidrs | list %}
+{% set endpoint_has_ip_allowlist = endpoint_source_cidrs | length > 0 %}
 {% set endpoint_use_cert_resolver = (endpoint_cert_resolver | string | length > 0) and (traefik_acme_enabled | bool) %}
 http:
   routers:
@@ -28,9 +34,14 @@ http:
         - "{{ entry_point }}"
 {% endfor %}
       service: "{{ endpoint_service_ref }}"
-{% if endpoint_has_add_prefix %}
+{% if endpoint_has_add_prefix or endpoint_has_ip_allowlist %}
       middlewares:
+{% if endpoint_has_add_prefix %}
         - "{{ router_name }}-add-prefix"
+{% endif %}
+{% if endpoint_has_ip_allowlist %}
+        - "{{ router_name }}-source-allowlist"
+{% endif %}
 {% endif %}
 {% if endpoint_tls_enabled | bool or endpoint_cert_resolver | string | length > 0 %}
 {% if endpoint_use_cert_resolver %}
@@ -49,9 +60,19 @@ http:
           - url: "{{ endpoint_url }}"
 {% endif %}
 
-{% if endpoint_has_add_prefix %}
+{% if endpoint_has_add_prefix or endpoint_has_ip_allowlist %}
   middlewares:
+{% if endpoint_has_add_prefix %}
     {{ router_name }}-add-prefix:
       addPrefix:
         prefix: "{{ endpoint_add_prefix }}"
+{% endif %}
+{% if endpoint_has_ip_allowlist %}
+    {{ router_name }}-source-allowlist:
+      ipAllowList:
+        sourceRange:
+{% for source_cidr in endpoint_source_cidrs %}
+          - "{{ source_cidr }}"
+{% endfor %}
+{% endif %}
 {% endif %}

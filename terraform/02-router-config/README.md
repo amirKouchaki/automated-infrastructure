@@ -10,7 +10,7 @@
 - Enforce internet egress only for configured `internet_enabled_vlans`.
 - Keep `forward` chain deny-by-default with explicit allow rules only (including optional inter-VLAN allow-list).
 - Allow all non-`infra` VLANs to reach bind9 over TCP/UDP 53.
-- Allow all non-`infra`/non-`internal-ingress` VLANs to reach internal ingress over TCP 443.
+- Allow only policy-approved source CIDRs to reach internal ingress over TCP 443.
 - Allow `internal-ingress` VLAN to reach Nexus backend ports in `infra` derived from enabled Nexus service endpoints (for example `8081`, `5001`).
 - Create L2TP client `external-vpn` for policy-routed traffic.
 - Create admin WireGuard interface + peer for full internal admin access.
@@ -46,6 +46,8 @@
 - WireGuard allowed IPs are all configured VLAN subnets
 - Default admin WireGuard addressing is `10.80.0.1/24` (router) and `10.80.0.2/32` (peer)
 - `bind9` VM IP is used as the WireGuard client DNS server (fixed behavior)
+- `forward_allow_admin_vpn_any` toggles broad admin WireGuard forward acceptance rule
+- `internal_ingress_allowed_source_cidrs` drives source allow-list for ingress TCP/443
 - Iran CIDR list (`iran_cidrs`) generated from configured source file
 - `http_destination_ports` remains in config for backward compatibility but is currently ignored by phase 02.
 - Optional inter-VLAN allow-list matrix keyed by VLAN names (`src_vlan_name`, `dst_vlan_name`)

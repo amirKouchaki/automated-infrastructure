@@ -30,6 +30,8 @@
   - `service`: override Traefik router service reference (for example `api@internal`)
   - `service_url`: full backend URL override
   - `add_prefix`: optional URL path prefix injected before forwarding (for example `/repository/apt-arvan-proxy`)
+- Optional policy field injected by render pipeline:
+  - `allowed_source_cidrs`: list of source CIDRs allowed to use this public route.
 
 Parameter merge behavior:
 - Service-level `services[].params` is used as base.
@@ -44,6 +46,7 @@ Default backend URL when `service_url` is not set:
 - `local_fqdn` is backend-only; it is not used for route host matching by default.
 - If `params.traefik.service` is set (for example `api@internal`), no loadBalancer backend block is rendered.
 - If `params.traefik.add_prefix` is set, Traefik renders an `addPrefix` middleware and attaches it to that route.
+- If `allowed_source_cidrs` is non-empty, Traefik renders an `ipAllowList` middleware and attaches it to that route.
 
 Default router entryPoints when not set:
 - `['web']`

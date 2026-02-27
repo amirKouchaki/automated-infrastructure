@@ -3,6 +3,7 @@
 Configuration is split by concern, Laravel-style.
 
 - `app.yaml`: global app/runtime settings, DNS zones, and required environment variable names
+- `proxy-access.yml`: declarative proxy access policies (who can reach which public endpoints)
 - `defaults.yaml`: shared defaults for VM provisioning
 - `proxmox.yaml`: Proxmox connection settings
 - `networking.yaml`: bridge/VLAN/network model
@@ -21,6 +22,51 @@ Runtime secret and environment values are read from `.env` (gitignored).
 Common environment-driven settings:
 - `DNS_ZONES` (comma-separated DNS zones, for example `mumla.ir,homelab.arpa`)
 - `NEXUS_APT_DISTRIBUTION` (APT distribution codename, for example `noble`)
+
+Proxy access model:
+
+- `proxy-access.yml` `proxy_access.defaults.internal_profile`: fallback profile for `internal` service endpoints.
+- `proxy-access.yml` `proxy_access.defaults.dmz_profile`: fallback profile for `dmz` service endpoints.
+- `proxy-access.yml` `proxy_access.defaults.wireguard_always_allow`: append WireGuard admin subnet to internal route allow-lists when enabled.
+- `proxy-access.yml` `proxy_access.profiles.<profile>.allow_endpoints`:
+  - `[]` means deny-all.
+  - `["*"]` means allow-all.
+  - explicit endpoint refs use `<service>.<endpoint>` from enabled public endpoints in `vms.yaml`.
+- `proxy-access.yml` `proxy_access.bindings[]` maps a profile to subjects:
+  - `match.vms` (VM names)
+  - `match.groups` (ansible groups)
+  - `match.vlans` (VLAN names)
+- Binding precedence:
+  - `vms` > `groups` > `vlans` > defaults.
+  - same-precedence ties: last binding in file wins.
+
+Minimal effective `proxy-access.yml` starter:
+
+```yaml
+proxy_access:
+  defaults:
+    internal_profile: deny-all
+    dmz_profile: allow-all
+    wireguard_always_allow: true
+
+  profiles:
+    deny-all:
+      allow_endpoints: []
+    allow-all:
+      allow_endpoints: ["*"]
+    mirrors-only:
+      allow_endpoints:
+        - nexus.apt
+        - nexus.docker
+
+  bindings:
+    - profile: allow-all
+      match:
+        groups: [core]
+    - profile: mirrors-only
+      match:
+        vlans: [k8s]
+```
 
 Nexus repository model:
 
@@ -53,6 +99,7 @@ RouterOS bootstrap note:
 - `routeros.external_vpn.*` controls L2TP policy routing and Iran CIDR source file.
 - `routeros.external_vpn.iran_cidrs_file` must be repository-relative (for example `terraform/02-router-config/iran_ips.txt`).
 - `routeros.admin_vpn.*` controls admin WireGuard access, peer keys, and generated client profile location.
+- `routeros.admin_vpn.forward_allow_any` toggles broad admin-vpn forwarding across managed networks.
 - Admin WireGuard client DNS is fixed to the `bind9` VM IP (no admin-vpn DNS override setting).
 - Admin WireGuard endpoint host is fixed to `routeros.static_host_ip` and listen port is fixed to `51820`.
 - Default admin WireGuard addressing is `10.80.0.1/24` (router) and `10.80.0.2/32` (peer).
@@ -88,5 +135,10 @@ Service model note:
   - Traefik routes are rendered only for endpoints with `public_fqdn`.
   - `local_fqdn` is backend-only and does not expose a route by itself.
 - Render flattens per-VM services into one generated list `services` in `generated/ansible/group_vars_all.yml`.
+- Render injects `allowed_source_cidrs` per public endpoint row in that generated `services` list.
 - Render also generates `dns_records` and `bind9_zones` for Bind9.
+- Render generates policy debug/contract vars:
+  - `proxy_access_effective_vm_profile`
+  - `proxy_access_endpoint_source_cidrs`
+  - `internal_ingress_allowed_source_cidrs`
 - Bind9 zones come from `DNS_ZONES` env (through `config/app.yaml` `dns.zones`) and are passed via generated vars/playbook.

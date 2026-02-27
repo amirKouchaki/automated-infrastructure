@@ -178,6 +178,9 @@ def build_group_vars(normalized: Dict[str, Any]) -> Dict[str, Any]:
         "bind9_zones": normalized["bind9_zones"],
         "client_apt_mirror_uri": client_apt_mirror_uri,
         "client_docker_mirror_uri": client_docker_mirror_uri,
+        "proxy_access_effective_vm_profile": normalized["proxy_access_effective_vm_profile"],
+        "proxy_access_endpoint_source_cidrs": normalized["proxy_access_endpoint_source_cidrs"],
+        "internal_ingress_allowed_source_cidrs": normalized["internal_ingress_allowed_source_cidrs"],
     }
     if normalized.get("bind9_ip"):
         output["dns_server_ip"] = normalized["bind9_ip"]
@@ -299,6 +302,7 @@ def main() -> int:
         "wireguard_admin_dns_server": bind9_ip,
         "wireguard_admin_client_allowed_ips": routeros["admin_vpn"]["client_allowed_ips"],
         "wireguard_admin_config_output_path": routeros["admin_vpn"]["config_output_path"],
+        "forward_allow_admin_vpn_any": routeros["admin_vpn"]["forward_allow_any"],
         "wan_interface_name": routeros["wan_interface_name"],
         "lan_interface_name": routeros["lan_interface_name"],
         "lan_bridge_name": routeros["lan_bridge_name"],
@@ -306,6 +310,7 @@ def main() -> int:
         "wan_gateway": routeros["wan_gateway"],
         "vlan_definitions": vlan_defs,
         "nexus_infra_tcp_ports": nexus_infra_tcp_ports,
+        "internal_ingress_allowed_source_cidrs": normalized["internal_ingress_allowed_source_cidrs"],
         "inter_vlan_allow_matrix": [],
     }
 

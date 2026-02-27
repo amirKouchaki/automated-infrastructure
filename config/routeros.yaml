@@ -34,6 +34,7 @@ routeros:
     interface_name: admin-vpn
     interface_cidr: 10.80.0.1/24
     peer_name: admin-device
+    forward_allow_any: true
     client_cidr: 10.80.0.2/32
     server_private_key: "${WIREGUARD_ADMIN_SERVER_PRIVATE_KEY}"
     server_public_key: "${WIREGUARD_ADMIN_SERVER_PUBLIC_KEY}"

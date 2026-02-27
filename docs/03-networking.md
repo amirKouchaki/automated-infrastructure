@@ -35,8 +35,9 @@
 - Marked traffic uses routing table `external-vpn`; other traffic follows main routing (WAN default route).
 - Forward allow exceptions supporting DNS + mirror access:
   - non-`infra` VLANs -> bind9 (`TCP/UDP 53`)
-  - non-`infra`/non-`internal-ingress` VLANs -> internal ingress (`TCP 443`)
+  - policy-approved source CIDRs -> internal ingress (`TCP 443`)
   - internal ingress -> infra (Nexus endpoint TCP ports derived from `config/vms.yaml`, for example `8081`, `5001`)
+- Source CIDRs for internal ingress are rendered from `config/proxy-access.yml` policy bindings.
 
 ## Admin VPN Topology
 
@@ -45,7 +46,7 @@
 - Admin VPN peer is provisioned from fixed key material supplied in `.env` (no rotating keys on re-apply).
 - Admin VPN client DNS is fixed to `bind9` VM IP.
 - Admin VPN source subnet is explicitly excluded from external-vpn mangle marking.
-- Admin VPN forwarding is allowed to managed internal networks for full reachability.
+- Admin VPN broad forwarding is toggleable via `routeros.admin_vpn.forward_allow_any`.
 
 ## VLAN/Subnet Model
 

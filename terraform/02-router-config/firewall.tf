@@ -1,3 +1,7 @@
+locals {
+  internal_ingress_allowed_sources_list_name = "internal-ingress-allowed-sources"
+}
+
 # NAT only the approved internet-enabled VLAN segments out WAN.
 resource "routeros_ip_firewall_nat" "masquerade_wan_enabled_segments" {
   chain             = "srcnat"
@@ -52,6 +56,8 @@ resource "routeros_ip_firewall_filter" "input_allow_admin_vpn_router_access" {
 
 # Allow full admin-vpn reachability across managed segments.
 resource "routeros_ip_firewall_filter" "forward_allow_admin_vpn_any" {
+  count = var.forward_allow_admin_vpn_any ? 1 : 0
+
   chain        = "forward"
   action       = "accept"
   in_interface = routeros_interface_wireguard.admin_vpn.name
@@ -96,15 +102,25 @@ resource "routeros_ip_firewall_filter" "forward_non_infra_to_bind9_tcp53" {
   comment           = "Allow non-infra segments to bind9 DNS (TCP/53)"
 }
 
+resource "routeros_firewall_addr_list" "internal_ingress_allowed_sources" {
+  for_each = toset(var.internal_ingress_allowed_source_cidrs)
+
+  list    = local.internal_ingress_allowed_sources_list_name
+  address = each.value
+}
+
 # Allow all non-infra/non-ingress segments to reach internal ingress over HTTPS.
 resource "routeros_ip_firewall_filter" "forward_non_infra_to_internal_ingress_https" {
+  depends_on = [routeros_firewall_addr_list.internal_ingress_allowed_sources]
+
   chain             = "forward"
   action            = "accept"
   in_interface_list = routeros_interface_list.non_infra_non_ingress_segments.name
+  src_address_list  = local.internal_ingress_allowed_sources_list_name
   out_interface     = routeros_interface_vlan.vlans["internal-ingress"].name
   protocol          = "tcp"
   dst_port          = "443"
-  comment           = "Allow non-infra/non-ingress segments to internal ingress HTTPS"
+  comment           = "Allow policy-approved sources to internal ingress HTTPS"
 }
 
 # Allow internal-ingress reverse proxy traffic to nexus backends in infra.
@@ -151,8 +167,12 @@ resource "routeros_move_items" "forward_filter_order" {
     [
       routeros_ip_firewall_filter.forward_established_related.id,
       routeros_ip_firewall_filter.forward_drop_invalid.id,
-      routeros_ip_firewall_filter.forward_allow_admin_vpn_any.id,
     ],
+    (
+      var.forward_allow_admin_vpn_any
+      ? [routeros_ip_firewall_filter.forward_allow_admin_vpn_any[0].id]
+      : []
+    ),
     [
       for key in sort(keys(routeros_ip_firewall_filter.forward_inter_vlan_allowlist)) :
       routeros_ip_firewall_filter.forward_inter_vlan_allowlist[key].id

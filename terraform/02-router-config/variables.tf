@@ -142,6 +142,11 @@ variable "wireguard_admin_config_output_path" {
   type = string
 }
 
+variable "forward_allow_admin_vpn_any" {
+  type    = bool
+  default = true
+}
+
 variable "wan_interface_name" {
   type    = string
   default = "WAN"
@@ -208,6 +213,18 @@ variable "inter_vlan_allow_matrix" {
       contains(keys(var.vlan_definitions), rule.src_vlan_name) && contains(keys(var.vlan_definitions), rule.dst_vlan_name)
     ])
     error_message = "inter_vlan_allow_matrix entries must reference existing vlan_definitions keys."
+  }
+}
+
+variable "internal_ingress_allowed_source_cidrs" {
+  type    = list(string)
+  default = []
+
+  validation {
+    condition = alltrue([
+      for cidr in var.internal_ingress_allowed_source_cidrs : can(cidrhost(cidr, 0))
+    ])
+    error_message = "internal_ingress_allowed_source_cidrs must contain valid CIDR values."
   }
 }
 

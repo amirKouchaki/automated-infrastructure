@@ -25,6 +25,7 @@ REQUIRED_VLANS = [
 
 REQUIRED_CONFIG_FILES = [
     "app.yaml",
+    "proxy-access.yml",
     "defaults.yaml",
     "proxmox.yaml",
     "networking.yaml",
@@ -404,6 +405,7 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
     required_top = [
         "app_name",
         "dns",
+        "proxy_access",
         "runtime",
         "nexus",
         "kubespray",
@@ -444,6 +446,17 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         dns_zones.append(zone)
     if not dns_zones:
         issues.errors.append("dns.zones must include at least one zone")
+
+    proxy_access_cfg = _get(config, ["proxy_access"], issues) or {}
+    if not isinstance(proxy_access_cfg, dict):
+        issues.errors.append("proxy_access must be an object")
+        proxy_access_cfg = {}
+    else:
+        _get(config, ["proxy_access", "defaults"], issues)
+        _get(config, ["proxy_access", "profiles"], issues)
+        _get(config, ["proxy_access", "bindings"], issues)
+        _get(config, ["proxy_access", "defaults", "internal_profile"], issues)
+        _get(config, ["proxy_access", "defaults", "dmz_profile"], issues)
 
     runtime = _get(config, ["runtime"], issues) or {}
     required_env = _ensure_string_list(runtime.get("required_env"), "runtime.required_env", issues)
@@ -909,6 +922,13 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         "config_output_path",
     ]:
         _get(config, ["routeros", "admin_vpn", field], issues)
+    admin_vpn_forward_allow_any = _ensure_bool(
+        admin_vpn_cfg.get("forward_allow_any", True),
+        "routeros.admin_vpn.forward_allow_any",
+        issues,
+    )
+    if admin_vpn_forward_allow_any is None:
+        admin_vpn_forward_allow_any = True
 
     admin_vpn_interface_name = _ensure_non_empty_string(
         admin_vpn_cfg.get("interface_name"),
@@ -1044,6 +1064,7 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
     admin_vpn_cfg["interface_subnet"] = admin_vpn_interface_subnet
     admin_vpn_cfg["client_allowed_ips"] = admin_vpn_allowed_ips
     admin_vpn_cfg["config_output_path"] = admin_vpn_output_relative
+    admin_vpn_cfg["forward_allow_any"] = admin_vpn_forward_allow_any
     routeros["admin_vpn"] = admin_vpn_cfg
 
     vmid_cfg = _get(config, ["vmid"], issues) or {}
@@ -1610,6 +1631,289 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
     dns_records.sort(key=lambda item: (item["zone"], item["name"], item["target_ip"]))
     bind9_zones = sorted(bind9_zones_set)
 
+    proxy_access_defaults = proxy_access_cfg.get("defaults", {})
+    if not isinstance(proxy_access_defaults, dict):
+        issues.errors.append("proxy_access.defaults must be an object")
+        proxy_access_defaults = {}
+    proxy_access_internal_profile = _ensure_non_empty_string(
+        proxy_access_defaults.get("internal_profile"),
+        "proxy_access.defaults.internal_profile",
+        issues,
+    )
+    proxy_access_dmz_profile = _ensure_non_empty_string(
+        proxy_access_defaults.get("dmz_profile"),
+        "proxy_access.defaults.dmz_profile",
+        issues,
+    )
+    proxy_access_wireguard_always_allow = _ensure_bool(
+        proxy_access_defaults.get("wireguard_always_allow", True),
+        "proxy_access.defaults.wireguard_always_allow",
+        issues,
+    )
+    if proxy_access_wireguard_always_allow is None:
+        proxy_access_wireguard_always_allow = True
+
+    proxy_access_profiles_raw = proxy_access_cfg.get("profiles")
+    if not isinstance(proxy_access_profiles_raw, dict):
+        issues.errors.append("proxy_access.profiles must be an object")
+        proxy_access_profiles_raw = {}
+
+    normalized_proxy_access_profiles: Dict[str, Dict[str, Any]] = {}
+    for profile_name_raw, profile_obj in proxy_access_profiles_raw.items():
+        if not isinstance(profile_name_raw, str) or not profile_name_raw.strip():
+            issues.errors.append("proxy_access.profiles keys must be non-empty strings")
+            continue
+        profile_name = profile_name_raw.strip()
+        profile_path = f"proxy_access.profiles.{profile_name}"
+        if not _is_kebab_name(profile_name):
+            issues.errors.append(
+                f"{profile_path} name must be kebab-case (lowercase letters, numbers, hyphens)"
+            )
+            continue
+        if not isinstance(profile_obj, dict):
+            issues.errors.append(f"{profile_path} must be an object")
+            continue
+        allow_endpoints_raw = _ensure_string_list(
+            profile_obj.get("allow_endpoints"),
+            f"{profile_path}.allow_endpoints",
+            issues,
+        )
+        normalized_allow_endpoints: List[str] = []
+        seen_allow_endpoints: Set[str] = set()
+        for endpoint_index, endpoint_ref in enumerate(allow_endpoints_raw):
+            endpoint_path = f"{profile_path}.allow_endpoints[{endpoint_index}]"
+            endpoint_ref_normalized = endpoint_ref.strip()
+            if endpoint_ref_normalized == "*":
+                if endpoint_ref_normalized in seen_allow_endpoints:
+                    continue
+                seen_allow_endpoints.add(endpoint_ref_normalized)
+                normalized_allow_endpoints.append(endpoint_ref_normalized)
+                continue
+            if not re.match(
+                r"^[a-z0-9]+(?:-[a-z0-9]+)*\.[a-z0-9]+(?:-[a-z0-9]+)*$",
+                endpoint_ref_normalized,
+            ):
+                issues.errors.append(
+                    f"{endpoint_path} must be '*' or endpoint ref in format <service>.<endpoint> (kebab-case)"
+                )
+                continue
+            if endpoint_ref_normalized in seen_allow_endpoints:
+                continue
+            seen_allow_endpoints.add(endpoint_ref_normalized)
+            normalized_allow_endpoints.append(endpoint_ref_normalized)
+        if "*" in normalized_allow_endpoints and len(normalized_allow_endpoints) > 1:
+            issues.errors.append(
+                f"{profile_path}.allow_endpoints cannot mix '*' with explicit endpoint refs"
+            )
+        normalized_proxy_access_profiles[profile_name] = {
+            "allow_endpoints": normalized_allow_endpoints,
+        }
+
+    if not normalized_proxy_access_profiles:
+        issues.errors.append("proxy_access.profiles must define at least one profile")
+
+    if (
+        proxy_access_internal_profile
+        and proxy_access_internal_profile not in normalized_proxy_access_profiles
+    ):
+        issues.errors.append(
+            "proxy_access.defaults.internal_profile must reference an existing profile"
+        )
+    if proxy_access_dmz_profile and proxy_access_dmz_profile not in normalized_proxy_access_profiles:
+        issues.errors.append("proxy_access.defaults.dmz_profile must reference an existing profile")
+
+    proxy_access_bindings_raw = proxy_access_cfg.get("bindings", [])
+    if not isinstance(proxy_access_bindings_raw, list):
+        issues.errors.append("proxy_access.bindings must be a list")
+        proxy_access_bindings_raw = []
+
+    normalized_proxy_access_bindings: List[Dict[str, Any]] = []
+    known_vm_names = {vm["name"] for vm in normalized_vms}
+    known_vm_group_names = {
+        group_name
+        for vm in normalized_vms
+        for group_name in vm["ansible_groups"]
+    }
+    known_vlans = set(vlan_tags.keys())
+    for binding_index, binding_obj in enumerate(proxy_access_bindings_raw):
+        binding_path = f"proxy_access.bindings[{binding_index}]"
+        if not isinstance(binding_obj, dict):
+            issues.errors.append(f"{binding_path} must be an object")
+            continue
+        binding_profile = _ensure_non_empty_string(
+            binding_obj.get("profile"),
+            f"{binding_path}.profile",
+            issues,
+        )
+        binding_profile_is_valid = (
+            isinstance(binding_profile, str)
+            and binding_profile in normalized_proxy_access_profiles
+        )
+        if (
+            binding_profile
+            and binding_profile not in normalized_proxy_access_profiles
+        ):
+            issues.errors.append(f"{binding_path}.profile references unknown profile {binding_profile}")
+
+        match_obj = binding_obj.get("match")
+        if not isinstance(match_obj, dict):
+            issues.errors.append(f"{binding_path}.match must be an object")
+            continue
+
+        match_vms = _ensure_string_list(match_obj.get("vms"), f"{binding_path}.match.vms", issues)
+        match_groups_raw = _ensure_string_list(
+            match_obj.get("groups"),
+            f"{binding_path}.match.groups",
+            issues,
+        )
+        match_vlans = _ensure_string_list(match_obj.get("vlans"), f"{binding_path}.match.vlans", issues)
+        match_groups = sorted({_slug_group_name(group_name) for group_name in match_groups_raw})
+        match_vms = sorted(set(match_vms))
+        match_vlans = sorted(set(match_vlans))
+
+        if not match_vms and not match_groups and not match_vlans:
+            issues.errors.append(
+                f"{binding_path}.match must include at least one of: vms, groups, vlans"
+            )
+            continue
+
+        unknown_vms = [vm_name for vm_name in match_vms if vm_name not in known_vm_names]
+        for unknown_vm in unknown_vms:
+            issues.errors.append(f"{binding_path}.match.vms references unknown VM {unknown_vm}")
+        unknown_groups = [
+            group_name for group_name in match_groups if group_name not in known_vm_group_names
+        ]
+        for unknown_group in unknown_groups:
+            issues.errors.append(
+                f"{binding_path}.match.groups references unknown ansible group {unknown_group}"
+            )
+        unknown_vlans = [vlan_name for vlan_name in match_vlans if vlan_name not in known_vlans]
+        for unknown_vlan in unknown_vlans:
+            issues.errors.append(f"{binding_path}.match.vlans references unknown vlan {unknown_vlan}")
+
+        binding_rank = 1
+        if match_groups:
+            binding_rank = 2
+        if match_vms:
+            binding_rank = 3
+
+        if binding_profile and binding_profile_is_valid:
+            normalized_proxy_access_bindings.append(
+                {
+                    "profile": binding_profile,
+                    "match": {
+                        "vms": match_vms,
+                        "groups": match_groups,
+                        "vlans": match_vlans,
+                    },
+                    "rank": binding_rank,
+                    "index": binding_index,
+                }
+            )
+
+    available_public_endpoint_refs: Dict[str, str] = {}
+    for service in normalized_services:
+        if not service.get("enabled"):
+            continue
+        public_fqdn = service.get("public_fqdn")
+        if not isinstance(public_fqdn, str) or not public_fqdn.strip():
+            continue
+        endpoint_ref = f"{service['service_name']}.{service['endpoint_name']}"
+        endpoint_source = f"{service['vm_name']}({public_fqdn})"
+        existing_source = available_public_endpoint_refs.get(endpoint_ref)
+        if existing_source is not None and existing_source != endpoint_source:
+            issues.errors.append(
+                f"proxy_access endpoint ref {endpoint_ref} is ambiguous: {existing_source} and {endpoint_source}"
+            )
+            continue
+        available_public_endpoint_refs[endpoint_ref] = endpoint_source
+
+    for profile_name, profile_obj in normalized_proxy_access_profiles.items():
+        allow_endpoints = profile_obj.get("allow_endpoints", [])
+        for endpoint_ref in allow_endpoints:
+            if endpoint_ref == "*":
+                continue
+            if endpoint_ref not in available_public_endpoint_refs:
+                issues.errors.append(
+                    f"proxy_access.profiles.{profile_name}.allow_endpoints references unknown endpoint {endpoint_ref}"
+                )
+
+    proxy_access_effective_vm_profile: Dict[str, Dict[str, Any]] = {}
+    for vm in normalized_vms:
+        winning_binding_profile: str | None = None
+        winning_binding_rank = -1
+        winning_binding_index = -1
+        vm_groups = set(vm["ansible_groups"])
+        vm_vlan_name = vm["vlan_name"]
+        vm_name = vm["name"]
+        for binding in normalized_proxy_access_bindings:
+            match = binding["match"]
+            if match["vms"] and vm_name not in match["vms"]:
+                continue
+            if match["groups"] and vm_groups.isdisjoint(match["groups"]):
+                continue
+            if match["vlans"] and vm_vlan_name not in match["vlans"]:
+                continue
+            binding_rank = int(binding["rank"])
+            binding_index = int(binding["index"])
+            if (
+                binding_rank > winning_binding_rank
+                or (
+                    binding_rank == winning_binding_rank
+                    and binding_index > winning_binding_index
+                )
+            ):
+                winning_binding_profile = binding["profile"]
+                winning_binding_rank = binding_rank
+                winning_binding_index = binding_index
+
+        effective_internal_profile = winning_binding_profile or proxy_access_internal_profile
+        effective_dmz_profile = winning_binding_profile or proxy_access_dmz_profile
+        proxy_access_effective_vm_profile[vm_name] = {
+            "binding_profile": winning_binding_profile,
+            "internal_profile": effective_internal_profile,
+            "dmz_profile": effective_dmz_profile,
+        }
+
+    proxy_access_endpoint_source_cidrs: Dict[str, List[str]] = {}
+    internal_ingress_allowed_source_cidrs_set: Set[str] = set()
+    wireguard_source_cidr = admin_vpn_cfg.get("interface_subnet")
+    wireguard_forward_enabled = bool(admin_vpn_cfg.get("forward_allow_any", True))
+    for service in normalized_services:
+        allowed_sources: Set[str] = set()
+        public_fqdn = service.get("public_fqdn")
+        if service.get("enabled") and isinstance(public_fqdn, str) and public_fqdn.strip():
+            endpoint_ref = f"{service['service_name']}.{service['endpoint_name']}"
+            service_type = service.get("service_type")
+            for vm in normalized_vms:
+                effective_profile_cfg = proxy_access_effective_vm_profile.get(vm["name"], {})
+                profile_name = (
+                    effective_profile_cfg.get("internal_profile")
+                    if service_type == "internal"
+                    else effective_profile_cfg.get("dmz_profile")
+                )
+                profile_obj = normalized_proxy_access_profiles.get(profile_name or "", {})
+                allow_endpoints = profile_obj.get("allow_endpoints", [])
+                if "*" in allow_endpoints or endpoint_ref in allow_endpoints:
+                    allowed_sources.add(f"{vm['ip']}/32")
+            if (
+                service_type == "internal"
+                and proxy_access_wireguard_always_allow
+                and wireguard_forward_enabled
+                and isinstance(wireguard_source_cidr, str)
+                and wireguard_source_cidr
+            ):
+                allowed_sources.add(wireguard_source_cidr)
+            ordered_sources = sorted(allowed_sources)
+            proxy_access_endpoint_source_cidrs[endpoint_ref] = ordered_sources
+            service["allowed_source_cidrs"] = ordered_sources
+            if service_type == "internal":
+                internal_ingress_allowed_source_cidrs_set.update(ordered_sources)
+        else:
+            service["allowed_source_cidrs"] = []
+
+    internal_ingress_allowed_source_cidrs = sorted(internal_ingress_allowed_source_cidrs_set)
+
     kubespray_files_repo_host: str | None = None
     kubespray_files_repo_name: str | None = None
     kubespray_files_target_port: int | None = None
@@ -1681,6 +1985,21 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         "dns": {
             "zones": dns_zones,
         },
+        "proxy_access": {
+            "defaults": {
+                "internal_profile": proxy_access_internal_profile,
+                "dmz_profile": proxy_access_dmz_profile,
+                "wireguard_always_allow": proxy_access_wireguard_always_allow,
+            },
+            "profiles": normalized_proxy_access_profiles,
+            "bindings": [
+                {
+                    "profile": binding["profile"],
+                    "match": binding["match"],
+                }
+                for binding in normalized_proxy_access_bindings
+            ],
+        },
         "runtime": {
             "required_env": required_env,
         },
@@ -1730,6 +2049,9 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         },
         "routeros": routeros,
         "services": normalized_services,
+        "proxy_access_effective_vm_profile": proxy_access_effective_vm_profile,
+        "proxy_access_endpoint_source_cidrs": proxy_access_endpoint_source_cidrs,
+        "internal_ingress_allowed_source_cidrs": internal_ingress_allowed_source_cidrs,
         "dns_records": dns_records,
         "bind9_zones": bind9_zones,
         "vmid": {

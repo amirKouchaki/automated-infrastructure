@@ -1,0 +1,39 @@
+proxy_access:
+  # Defaults apply when no binding matches a VM.
+  defaults:
+    internal_profile: deny-all
+    dmz_profile: allow-all
+    wireguard_always_allow: true
+
+  # Profiles are reusable permission sets.
+  profiles:
+    deny-all:
+      allow_endpoints: []
+
+    allow-all:
+      allow_endpoints: ["*"]
+
+    mirrors-only:
+      allow_endpoints:
+        - nexus.apt
+        - nexus.docker
+        - nexus.quay
+        - nexus.k8s
+        - nexus.ghcr
+
+  # Match keys can include any of: vms, groups, vlans.
+  # Precedence: vms > groups > vlans > defaults.
+  # Same precedence: last matching binding wins.
+  bindings:
+    - profile: allow-all
+      match:
+        groups:
+          - core
+
+    - profile: mirrors-only
+      match:
+        vlans:
+          - k8s
+          - media
+          - standalone-apps
+          - storage
