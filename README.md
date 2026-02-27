@@ -40,11 +40,12 @@ This repository provides a phased, idempotent homelab automation workflow built 
 9. Run `make router-config`.
 10. Run `make core-vms`.
 11. Run `make segmented-vms`.
-12. Run `make core-services` (bootstrap `bind9` + `nexus`, then deploy their services).
-13. Run `make proxy-services` (applies `common` + `docker` + `traefik` on reverse-proxy hosts and renders Traefik routes for public endpoints defined in `config/vms.yaml`).
-14. Run `make nexus-config` (configure Nexus repositories through the rendered Nexus UI endpoint).
-15. Run `make bootstrap-clients` (switch non-proxy hosts to bind9+nexus mirrors).
-16. Optional: Run `make prepare-kubespray-files` (generate Kubespray `files.list` and mirror files into configured Nexus raw hosted repo endpoint).
+12. Run `make bootstrap-seed` (apply `common` + `docker` on core Linux hosts only).
+13. Run `make core-services` (deploy `bind9` + `nexus` service roles only).
+14. Run `make proxy-services` (apply `traefik` on reverse-proxy hosts and render Traefik routes for public endpoints defined in `config/vms.yaml`).
+15. Run `make nexus-config` (configure Nexus repositories through the rendered Nexus UI endpoint).
+16. Run `make bootstrap-clients` (switch non-core hosts to bind9+nexus mirrors).
+17. Optional: Run `make prepare-kubespray-files` (generate Kubespray `files.list` and mirror files into configured Nexus raw hosted repo endpoint).
 
 Router bootstrap note:
 
@@ -71,11 +72,12 @@ Router bootstrap note:
 - `make router-config` runs Terraform phase 02.
 - `make core-vms` runs Terraform phase 03.
 - `make segmented-vms` runs Terraform phase 04.
-- `make core-services` bootstraps seed hosts and deploys bind9+nexus services.
-- `make bootstrap-clients` bootstraps non-proxy Linux hosts with bind9+nexus mirrors.
-- `make proxy-services` applies `common` + `docker` + `traefik` roles on reverse-proxy hosts.
+- `make bootstrap-seed` applies `common` + `docker` roles on core Linux hosts only.
+- `make core-services` deploys bind9+nexus service roles only.
+- `make bootstrap-clients` bootstraps non-core Linux hosts with bind9+nexus mirrors.
+- `make proxy-services` applies `traefik` role on reverse-proxy hosts.
 - `make prepare-kubespray-files` generates Kubespray offline `files.list` and mirrors files to the config-defined Nexus raw endpoint.
-- `make ansible` runs service sequencing in strict order (`core-services -> proxy-services -> nexus-config -> bootstrap-clients`).
+- `make ansible` runs service sequencing in strict order (`bootstrap-seed -> core-services -> proxy-services -> nexus-config -> bootstrap-clients`).
 - `make all` runs `validate + render`.
 - `make key-generate` generates and writes stable WireGuard server/client key pairs into `.env`.
 - Legacy aliases still work: `tf01..tf05`, `ansible-bootstrap`, `ansible-seed`, `ansible-core`, `ansible-clients`, `ansible-proxies`.

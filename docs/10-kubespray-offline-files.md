@@ -8,6 +8,7 @@ Prepare Kubespray offline artifacts and mirror missing files into Nexus raw host
 
 - Kubespray checkout exists at `kubespray.offline.submodule_path`.
 - Core services are running:
+  - `make bootstrap-seed`
   - `make core-services`
   - `make proxy-services`
   - `make nexus-config`

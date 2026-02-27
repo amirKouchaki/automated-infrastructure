@@ -1,6 +1,6 @@
 ---
-- name: Bootstrap Linux servers
-  hosts: linux_servers
+- name: Bootstrap core Linux servers
+  hosts: "linux_servers:&core"
   become: true
   roles:
     - role: common

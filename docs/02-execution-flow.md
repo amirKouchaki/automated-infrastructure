@@ -13,11 +13,12 @@
 9. Apply Terraform phase 02: `make router-config`.
 10. Apply Terraform phase 03: `make core-vms`.
 11. Apply Terraform phase 04: `make segmented-vms`.
-12. Bootstrap and deploy core services (bind9+nexus): `make core-services`.
-13. Deploy reverse proxies (`common` + `docker` + `traefik`): `make proxy-services`.
-14. Configure Nexus repositories through rendered Nexus UI endpoint: `make nexus-config`.
-15. Bootstrap remaining non-proxy Linux hosts to use bind9+nexus mirrors: `make bootstrap-clients`.
-16. Optional Kubespray offline file preparation and mirror sync: `make prepare-kubespray-files`.
+12. Bootstrap core hosts (`common` + `docker` on core VMs only): `make bootstrap-seed`.
+13. Deploy core services (bind9+nexus): `make core-services`.
+14. Deploy reverse proxies (Traefik role): `make proxy-services`.
+15. Configure Nexus repositories through rendered Nexus UI endpoint: `make nexus-config`.
+16. Bootstrap remaining non-core Linux hosts to use bind9+nexus mirrors: `make bootstrap-clients`.
+17. Optional Kubespray offline file preparation and mirror sync: `make prepare-kubespray-files`.
 
 ## Phase Targets and Meaning
 
@@ -31,9 +32,10 @@ Terraform targets:
 
 Ansible targets:
 
+- `make bootstrap-seed`: runs `ansible/playbooks/01-bootstrap.yml` (`common` + `docker` on `linux_servers:&core`).
 - `make core-services`: runs `ansible/playbooks/02-core-services.yml`.
 - `make bootstrap-clients`: runs `ansible/playbooks/04-bootstrap-clients.yml`.
-- `make proxy-services`: runs `ansible/playbooks/03-reverse-proxies.yml` (`common` + `docker` + `traefik` on `reverse_proxy`).
+- `make proxy-services`: runs `ansible/playbooks/03-reverse-proxies.yml` (`traefik` on `reverse_proxy`).
 - `make prepare-kubespray-files`: runs `scripts/prepare_kubespray_files.py` to generate `files.list` and mirror missing files to Nexus raw repo via SSH on Nexus host.
 
 ## Notes

@@ -6,8 +6,6 @@
 
 ## Roles Invoked
 
-- `common`
-- `docker`
 - `traefik`
 
 ## Variables Required
@@ -17,8 +15,6 @@
 
 ## What It Changes
 
-- Ensures reverse-proxy hosts have baseline packages/users (`common`)
-- Ensures Docker engine/daemon configuration is present on reverse-proxy hosts (`docker`)
 - Deploys Traefik compose stack on `reverse_proxy` hosts
 - Generates Traefik dynamic route files under `/opt/traefik/_data/dynamic/*.yml`
 - Renders one dynamic file per endpoint row

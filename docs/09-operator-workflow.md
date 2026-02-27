@@ -55,14 +55,15 @@ WireGuard key generation:
   - `make router-config`
   - `make core-vms`
   - `make segmented-vms`
-  - `make nexus-config` after `make core-services` and `make proxy-services`
+  - `make nexus-config` after `make bootstrap-seed`, `make core-services`, and `make proxy-services`
   - granular: `make router-vm`, `make router-config`, `make core-vms`, `make segmented-vms`, `make nexus-config`
 - Ansible:
+  - `make bootstrap-seed`
   - `make core-services`
   - `make proxy-services`
   - `make nexus-config`
   - `make bootstrap-clients`
-  - `make ansible` runs full service sequencing (`core-services -> proxy-services -> nexus-config -> bootstrap-clients`)
+  - `make ansible` runs full service sequencing (`bootstrap-seed -> core-services -> proxy-services -> nexus-config -> bootstrap-clients`)
 - Kubespray offline files:
   - `make prepare-kubespray-files`
 - Legacy aliases still available for transition: `tf01..tf05`, `ansible-bootstrap`, `ansible-seed`, `ansible-core`, `ansible-clients`, `ansible-proxies`
@@ -74,9 +75,10 @@ WireGuard key generation:
 - `core-vms`: create core Linux VMs (`is_core: true`).
 - `segmented-vms`: create non-core Linux VMs (`is_core: false`).
 - `nexus-config`: configure Nexus apt/docker/raw repositories/connectors and enable Nexus anonymous mode.
-- `core-services`: baseline seed host preparation + core infra service deployment for `bind9` + `nexus`.
-- `bootstrap-clients`: bootstrap non-proxy client hosts to use Nexus mirrors.
-- `proxy-services`: reverse-proxy host preparation (`common` + `docker`) plus Traefik role execution.
+- `bootstrap-seed`: run `common` + `docker` on core Linux hosts only.
+- `core-services`: deploy core infra service roles for `bind9` + `nexus`.
+- `bootstrap-clients`: bootstrap non-core client hosts to use Nexus mirrors.
+- `proxy-services`: execute Traefik role on reverse-proxy hosts.
 - `prepare-kubespray-files`: script-backed flow that generates Kubespray `files.list` on the controller and mirrors missing URLs from `files.list` into the config-defined Nexus raw hosted repository endpoint.
 
 ## Notes

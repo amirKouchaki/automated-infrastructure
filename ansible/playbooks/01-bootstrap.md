@@ -2,7 +2,7 @@
 
 ## Target Groups
 
-- `linux_servers`
+- `linux_servers:&core`
 
 ## Roles Invoked
 
@@ -16,8 +16,8 @@
 
 ## What It Changes
 
-- Applies common host setup to all Linux VMs
-- Installs/configures Docker according to your role settings
+- Applies common host setup to core Linux VMs only
+- Installs/configures Docker on core Linux VMs according to role settings
 
 ## What It Does Not Change
 

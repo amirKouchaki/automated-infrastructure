@@ -10,11 +10,12 @@
 #   7) make router-config
 #   8) make core-vms
 #   9) make segmented-vms
-#  10) make core-services
-#  11) make proxy-services
-#  12) make nexus-config
-#  13) make bootstrap-clients
-#  14) make prepare-kubespray-files (optional)
+#  10) make bootstrap-seed
+#  11) make core-services
+#  12) make proxy-services
+#  13) make nexus-config
+#  14) make bootstrap-clients
+#  15) make prepare-kubespray-files (optional)
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
@@ -39,11 +40,12 @@ help:
 	@echo "  7) make router-config"
 	@echo "  8) make core-vms"
 	@echo "  9) make segmented-vms"
-	@echo " 10) make core-services"
-	@echo " 11) make proxy-services"
-	@echo " 12) make nexus-config"
-	@echo " 13) make bootstrap-clients"
-	@echo " 14) make prepare-kubespray-files (optional)"
+	@echo " 10) make bootstrap-seed"
+	@echo " 11) make core-services"
+	@echo " 12) make proxy-services"
+	@echo " 13) make nexus-config"
+	@echo " 14) make bootstrap-clients"
+	@echo " 15) make prepare-kubespray-files (optional)"
 	@echo ""
 	@echo "Setup:"
 	@echo "  setup                Create local venv + install Python deps + collections"
@@ -64,12 +66,12 @@ help:
 	@echo "  manual-router-checkpoint  Print first-time router bootstrap reminder"
 	@echo ""
 	@echo "Ansible phase targets (human-readable):"
-	@echo "  core-services        Apply common/docker + bind9/nexus roles on seed hosts"
-	@echo "  bootstrap-clients    Apply bind9+nexus mirror bootstrap to non-proxy Linux hosts"
-	@echo "  proxy-services       Apply common/docker/traefik on reverse-proxy hosts"
-	@echo "  ansible              Run service sequence (core-services -> proxy-services -> nexus-config -> clients)"
-	@echo "  bootstrap-seed       Legacy alias for core-services"
-	@echo "  bootstrap-hosts      Legacy alias for core-services"
+	@echo "  bootstrap-seed       Apply common/docker roles on core Linux hosts only"
+	@echo "  bootstrap-hosts      Alias for bootstrap-seed"
+	@echo "  core-services        Apply bind9/nexus service roles (no common/docker)"
+	@echo "  proxy-services       Apply traefik role on reverse-proxy hosts (no common/docker)"
+	@echo "  bootstrap-clients    Apply bind9+nexus mirror bootstrap to non-core Linux hosts"
+	@echo "  ansible              Run service sequence (bootstrap-seed -> core-services -> proxy-services -> nexus-config -> clients)"
 	@echo "  (legacy aliases still work: tf01..tf05, ansible-bootstrap/seed/core/clients/proxies)"
 	@echo ""
 	@echo "Kubespray offline targets:"
@@ -174,20 +176,21 @@ bootstrap-clients:
 	./scripts/run-phase.sh bootstrap-clients
 
 .PHONY: bootstrap-seed
-# Backward-compatible alias for core services pipeline.
-bootstrap-seed: core-services
+# Bootstrap core Linux hosts with common/docker roles.
+bootstrap-seed:
+	./scripts/run-phase.sh bootstrap-seed
 
 .PHONY: bootstrap-hosts
-# Backward-compatible alias for core services pipeline.
-bootstrap-hosts: core-services
+# Backward-compatible alias for bootstrap-seed.
+bootstrap-hosts: bootstrap-seed
 
 .PHONY: core-services
-# Bootstrap seed hosts and deploy core services (bind9, nexus).
+# Deploy core services (bind9, nexus) without bootstrap roles.
 core-services:
 	./scripts/run-phase.sh core-services
 
 .PHONY: proxy-services
-# Deploy reverse-proxy services (internal + DMZ).
+# Deploy reverse-proxy services (Traefik only).
 proxy-services:
 	./scripts/run-phase.sh proxy-services
 
@@ -199,6 +202,7 @@ prepare-kubespray-files:
 .PHONY: ansible
 # Run services/proxy/repo config/client sequence in strict order.
 ansible:
+	$(MAKE) bootstrap-seed
 	$(MAKE) core-services
 	$(MAKE) proxy-services
 	$(MAKE) nexus-config
@@ -206,8 +210,8 @@ ansible:
 
 # -- Ansible phase aliases (backward compatibility) ---------------------------
 .PHONY: ansible-bootstrap ansible-seed ansible-core ansible-clients ansible-proxies
-ansible-bootstrap: core-services
-ansible-seed: core-services
+ansible-bootstrap: bootstrap-seed
+ansible-seed: bootstrap-seed
 ansible-core: core-services
 ansible-clients: bootstrap-clients
 ansible-proxies: proxy-services

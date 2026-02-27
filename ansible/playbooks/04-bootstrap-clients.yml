@@ -1,6 +1,6 @@
 ---
 - name: Bootstrap non-proxy client hosts with common role (includes k8s nodes)
-  hosts: "linux_servers:!bind9:!nexus:!reverse_proxy"
+  hosts: "linux_servers:!core"
   become: true
   pre_tasks:
     - name: Ensure rendered client apt mirror URI is available
@@ -16,7 +16,7 @@
         common_apt_mirror_uri: "{{ client_apt_mirror_uri }}"
 
 - name: Bootstrap non-k8s non-proxy client hosts with docker role
-  hosts: "linux_servers:!bind9:!nexus:!reverse_proxy:!k8s_cluster"
+  hosts: "linux_servers:!core:!k8s_cluster"
   become: true
   pre_tasks:
     - name: Ensure bind9 DNS server IP is available

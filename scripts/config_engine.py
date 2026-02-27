@@ -1206,6 +1206,19 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                 for group_name in ansible_groups
                 if isinstance(group_name, str) and group_name.strip()
             ]
+            if is_core is True and "core" not in normalized_ansible_groups:
+                normalized_ansible_groups.append("core")
+            if is_core is False:
+                normalized_ansible_groups = [
+                    group_name for group_name in normalized_ansible_groups if group_name != "core"
+                ]
+            # Keep first occurrence order stable after core normalization.
+            seen_group_names: Set[str] = set()
+            normalized_ansible_groups = [
+                group_name
+                for group_name in normalized_ansible_groups
+                if not (group_name in seen_group_names or seen_group_names.add(group_name))
+            ]
             vm_tags = sorted(
                 set(
                     [

@@ -221,7 +221,7 @@ case "$phase" in
     ;;
   bootstrap-hosts|ansible-bootstrap|bootstrap-seed|ansible-seed)
     ensure_generated
-    ansible_run "ansible/playbooks/02-core-services.yml"
+    ansible_run "ansible/playbooks/01-bootstrap.yml"
     ;;
   core-services|ansible-core)
     ensure_generated

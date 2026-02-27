@@ -1,11 +1,4 @@
 ---
-- name: Bootstrap seed hosts (bind9 + nexus)
-  hosts: "bind9:nexus"
-  become: true
-  roles:
-    - role: common
-    - role: docker
-
 - name: Configure Bind9 core service
   hosts: bind9
   become: true

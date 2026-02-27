@@ -2,8 +2,8 @@
 
 ## Target Groups
 
-- Common play: `linux_servers:!bind9:!nexus:!reverse_proxy`
-- Docker play: `linux_servers:!bind9:!nexus:!reverse_proxy:!k8s_cluster`
+- Common play: `linux_servers:!core`
+- Docker play: `linux_servers:!core:!k8s_cluster`
 
 ## Roles Invoked
 
