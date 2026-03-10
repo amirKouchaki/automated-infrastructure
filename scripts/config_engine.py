@@ -25,6 +25,7 @@ REQUIRED_VLANS = [
 
 REQUIRED_CONFIG_FILES = [
     "app.yaml",
+    "kubespray-config.yml",
     "proxy-access.yml",
     "defaults.yaml",
     "proxmox.yaml",
@@ -406,6 +407,7 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         "app_name",
         "dns",
         "proxy_access",
+        "kubespray_config",
         "runtime",
         "nexus",
         "kubespray",
@@ -609,6 +611,7 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         if kubespray_target_arch not in allowed_kubespray_target_arch:
             allowed = ", ".join(sorted(allowed_kubespray_target_arch))
             issues.errors.append(f"kubespray.offline.target_arch must be one of: {allowed}")
+    kubespray_submodule_abs: Path | None = None
     if kubespray_submodule_path:
         kubespray_submodule_abs = (repo_root / kubespray_submodule_path).resolve()
         try:
@@ -620,6 +623,167 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                 issues.errors.append(
                     f"kubespray.offline.submodule_path not found: {kubespray_submodule_abs}"
                 )
+
+    kubespray_config_cfg = _get(config, ["kubespray_config"], issues) or {}
+    if not isinstance(kubespray_config_cfg, dict):
+        issues.errors.append("kubespray_config must be an object")
+        kubespray_config_cfg = {}
+
+    kubespray_group_vars_source_dir = "config/kubespray_vars"
+    kubespray_group_vars_source_abs = (repo_root / kubespray_group_vars_source_dir).resolve()
+    if not kubespray_group_vars_source_abs.exists() or not kubespray_group_vars_source_abs.is_dir():
+        issues.errors.append(
+            f"kubespray vars source directory not found: {kubespray_group_vars_source_abs}"
+        )
+    for required_group_name in ("all", "k8s_cluster"):
+        required_group_dir = kubespray_group_vars_source_abs / required_group_name
+        if not required_group_dir.exists() or not required_group_dir.is_dir():
+            issues.errors.append(
+                f"kubespray vars source group directory not found: {required_group_dir}"
+            )
+
+    kubespray_group_vars_overrides_raw = _get(
+        config,
+        ["kubespray_config", "group_vars_overrides"],
+        issues,
+    )
+    if not isinstance(kubespray_group_vars_overrides_raw, dict):
+        issues.errors.append("kubespray_config.group_vars_overrides must be an object")
+        kubespray_group_vars_overrides_raw = {}
+
+    normalized_kubespray_group_vars_overrides: Dict[str, Dict[str, Dict[str, Any]]] = {}
+    allowed_kubespray_group_var_names = {"all", "k8s_cluster"}
+    endpoint_ref_pattern = re.compile(
+        r"^[a-z0-9]+(?:-[a-z0-9]+)*\.[a-z0-9]+(?:-[a-z0-9]+)*$"
+    )
+    for group_name_raw, group_files_obj in kubespray_group_vars_overrides_raw.items():
+        if not isinstance(group_name_raw, str) or not group_name_raw.strip():
+            issues.errors.append(
+                "kubespray_config.group_vars_overrides keys must be non-empty strings"
+            )
+            continue
+        group_name = group_name_raw.strip()
+        group_path = f"kubespray_config.group_vars_overrides.{group_name}"
+        if group_name not in allowed_kubespray_group_var_names:
+            issues.errors.append(
+                f"{group_path} must be one of: {', '.join(sorted(allowed_kubespray_group_var_names))}"
+            )
+            continue
+        if not isinstance(group_files_obj, dict):
+            issues.errors.append(f"{group_path} must be an object")
+            continue
+
+        normalized_file_overrides: Dict[str, Dict[str, Any]] = {}
+        for filename_raw, file_overrides_obj in group_files_obj.items():
+            if not isinstance(filename_raw, str) or not filename_raw.strip():
+                issues.errors.append(f"{group_path} file keys must be non-empty strings")
+                continue
+            filename = filename_raw.strip()
+            file_path = f"{group_path}.{filename}"
+            if "/" in filename or "\\" in filename:
+                issues.errors.append(f"{file_path} must be a filename, not a path")
+                continue
+            if not filename.endswith(".yml"):
+                issues.errors.append(f"{file_path} must use .yml extension")
+                continue
+            if not isinstance(file_overrides_obj, dict):
+                issues.errors.append(f"{file_path} must be an object")
+                continue
+            source_file_path = kubespray_group_vars_source_abs / group_name / filename
+            if not source_file_path.exists() or not source_file_path.is_file():
+                issues.errors.append(
+                    f"{file_path} targets missing source file: {source_file_path}"
+                )
+                continue
+
+            if filename == "offline.yml":
+                normalized_var_overrides: Dict[str, str] = {}
+                for var_name_raw, endpoint_ref_raw in file_overrides_obj.items():
+                    if not isinstance(var_name_raw, str) or not var_name_raw.strip():
+                        issues.errors.append(f"{file_path} variable keys must be non-empty strings")
+                        continue
+                    var_name = var_name_raw.strip()
+                    override_field_path = f"{file_path}.{var_name}"
+                    endpoint_ref = _ensure_non_empty_string(
+                        endpoint_ref_raw,
+                        override_field_path,
+                        issues,
+                    )
+                    if endpoint_ref is None:
+                        continue
+                    if not endpoint_ref_pattern.match(endpoint_ref):
+                        issues.errors.append(
+                            f"{override_field_path} must be endpoint ref in format <service>.<endpoint> (kebab-case)"
+                        )
+                        continue
+                    normalized_var_overrides[var_name] = endpoint_ref
+                if normalized_var_overrides:
+                    normalized_file_overrides[filename] = normalized_var_overrides
+                continue
+
+            if filename == "containerd.yml":
+                mirrors_raw = file_overrides_obj.get("containerd_registries_mirrors")
+                if mirrors_raw is None:
+                    issues.errors.append(
+                        f"{file_path}.containerd_registries_mirrors must be provided"
+                    )
+                    continue
+                if not isinstance(mirrors_raw, dict):
+                    issues.errors.append(
+                        f"{file_path}.containerd_registries_mirrors must be an object"
+                    )
+                    continue
+                unknown_containerd_keys = sorted(
+                    key for key in file_overrides_obj.keys() if key != "containerd_registries_mirrors"
+                )
+                if unknown_containerd_keys:
+                    issues.errors.append(
+                        f"{file_path} contains unsupported keys: {', '.join(unknown_containerd_keys)}"
+                    )
+
+                normalized_mirror_map: Dict[str, str] = {}
+                seen_prefixes: Set[str] = set()
+                for prefix_raw, endpoint_ref_raw in mirrors_raw.items():
+                    if not isinstance(prefix_raw, str) or not prefix_raw.strip():
+                        issues.errors.append(
+                            f"{file_path}.containerd_registries_mirrors keys must be non-empty strings"
+                        )
+                        continue
+                    prefix = prefix_raw.strip()
+                    if any(char.isspace() for char in prefix):
+                        issues.errors.append(
+                            f"{file_path}.containerd_registries_mirrors key '{prefix}' must not contain whitespace"
+                        )
+                        continue
+                    if prefix in seen_prefixes:
+                        continue
+                    seen_prefixes.add(prefix)
+                    override_field_path = f"{file_path}.containerd_registries_mirrors.{prefix}"
+                    endpoint_ref = _ensure_non_empty_string(
+                        endpoint_ref_raw,
+                        override_field_path,
+                        issues,
+                    )
+                    if endpoint_ref is None:
+                        continue
+                    if not endpoint_ref_pattern.match(endpoint_ref):
+                        issues.errors.append(
+                            f"{override_field_path} must be endpoint ref in format <service>.<endpoint> (kebab-case)"
+                        )
+                        continue
+                    normalized_mirror_map[prefix] = endpoint_ref
+                if normalized_mirror_map:
+                    normalized_file_overrides[filename] = {
+                        "containerd_registries_mirrors": normalized_mirror_map
+                    }
+                continue
+
+            issues.errors.append(
+                f"{file_path} is unsupported; only offline.yml and containerd.yml are supported"
+            )
+
+        if normalized_file_overrides:
+            normalized_kubespray_group_vars_overrides[group_name] = normalized_file_overrides
 
     proxmox = _get(config, ["proxmox"], issues) or {}
     _ensure_non_empty_string(_get(config, ["proxmox", "host_url"], issues), "proxmox.host_url", issues)
@@ -1812,6 +1976,7 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
             )
 
     available_public_endpoint_refs: Dict[str, str] = {}
+    available_public_endpoint_hosts: Dict[str, str] = {}
     for service in normalized_services:
         if not service.get("enabled"):
             continue
@@ -1827,6 +1992,7 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
             )
             continue
         available_public_endpoint_refs[endpoint_ref] = endpoint_source
+        available_public_endpoint_hosts[endpoint_ref] = public_fqdn
 
     for profile_name, profile_obj in normalized_proxy_access_profiles.items():
         allow_endpoints = profile_obj.get("allow_endpoints", [])
@@ -1837,6 +2003,84 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                 issues.errors.append(
                     f"proxy_access.profiles.{profile_name}.allow_endpoints references unknown endpoint {endpoint_ref}"
                 )
+
+    k8s_cluster_nodes = sorted(
+        vm["name"] for vm in normalized_vms if "k8s_cluster" in vm["ansible_groups"]
+    )
+    k8s_control_plane_nodes = sorted(
+        vm["name"] for vm in normalized_vms if "k8s_control_plane" in vm["ansible_groups"]
+    )
+    k8s_worker_nodes = sorted(
+        vm["name"] for vm in normalized_vms if "k8s_worker" in vm["ansible_groups"]
+    )
+    required_k8s_groups = {"k8s_cluster", "k8s_control_plane", "k8s_worker"}
+    missing_k8s_groups = sorted(required_k8s_groups - known_vm_group_names)
+    if missing_k8s_groups:
+        issues.errors.append(
+            "Missing required kubespray ansible groups: " + ", ".join(missing_k8s_groups)
+        )
+    if not k8s_control_plane_nodes:
+        issues.errors.append("Kubespray install requires at least one VM in k8s_control_plane group")
+    if not k8s_worker_nodes:
+        issues.errors.append("Kubespray install requires at least one VM in k8s_worker group")
+
+    resolved_kubespray_group_vars_overrides: Dict[str, Dict[str, Dict[str, Any]]] = {}
+    for group_name, file_overrides in normalized_kubespray_group_vars_overrides.items():
+        resolved_file_overrides: Dict[str, Dict[str, Any]] = {}
+        for filename, variable_overrides in file_overrides.items():
+            if filename == "offline.yml":
+                resolved_vars: Dict[str, str] = {}
+                for var_name, endpoint_ref in variable_overrides.items():
+                    endpoint_host = available_public_endpoint_hosts.get(endpoint_ref)
+                    if endpoint_host is None:
+                        issues.errors.append(
+                            f"kubespray_config.group_vars_overrides.{group_name}.{filename}.{var_name} references unknown or disabled endpoint {endpoint_ref}"
+                        )
+                        continue
+                    resolved_vars[var_name] = f"https://{endpoint_host}"
+                if resolved_vars:
+                    resolved_file_overrides[filename] = resolved_vars
+                continue
+
+            if filename == "containerd.yml":
+                mirrors_map = variable_overrides.get("containerd_registries_mirrors")
+                if not isinstance(mirrors_map, dict):
+                    issues.errors.append(
+                        f"kubespray_config.group_vars_overrides.{group_name}.{filename}.containerd_registries_mirrors must be an object"
+                    )
+                    continue
+                rendered_mirrors: List[Dict[str, Any]] = []
+                for prefix in sorted(mirrors_map.keys()):
+                    endpoint_ref = mirrors_map[prefix]
+                    endpoint_host = available_public_endpoint_hosts.get(endpoint_ref)
+                    if endpoint_host is None:
+                        issues.errors.append(
+                            f"kubespray_config.group_vars_overrides.{group_name}.{filename}.containerd_registries_mirrors.{prefix} references unknown or disabled endpoint {endpoint_ref}"
+                        )
+                        continue
+                    rendered_mirrors.append(
+                        {
+                            "prefix": prefix,
+                            "mirrors": [
+                                {
+                                    "host": f"https://{endpoint_host}",
+                                    "capabilities": ["pull", "resolve"],
+                                    "skip_verify": False,
+                                }
+                            ],
+                        }
+                    )
+                if rendered_mirrors:
+                    resolved_file_overrides[filename] = {
+                        "containerd_registries_mirrors": rendered_mirrors
+                    }
+                continue
+
+            issues.errors.append(
+                f"kubespray_config.group_vars_overrides.{group_name}.{filename} is unsupported; only offline.yml and containerd.yml are supported"
+            )
+        if resolved_file_overrides:
+            resolved_kubespray_group_vars_overrides[group_name] = resolved_file_overrides
 
     proxy_access_effective_vm_profile: Dict[str, Dict[str, Any]] = {}
     for vm in normalized_vms:
@@ -2022,6 +2266,11 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                 "files_raw_repository_name": kubespray_files_repo_name,
                 "files_target_port": kubespray_files_target_port,
             }
+        },
+        "kubespray_config": {
+            "group_vars_source_dir": kubespray_group_vars_source_dir,
+            "group_vars_overrides": normalized_kubespray_group_vars_overrides,
+            "group_vars_overrides_resolved": resolved_kubespray_group_vars_overrides,
         },
         "proxmox": proxmox,
         "defaults": {

@@ -66,6 +66,7 @@ WireGuard key generation:
   - `make bootstrap-clients`
   - `make ansible` runs full service sequencing (`bootstrap-seed -> core-services -> proxy-services -> nexus-config -> bootstrap-clients`)
 - Kubespray offline files:
+  - `make prepare-kubespray-install`
   - `make prepare-kubespray-files`
 - Legacy aliases still available for transition: `tf01..tf05`, `ansible-bootstrap`, `ansible-seed`, `ansible-core`, `ansible-clients`, `ansible-proxies`
 
@@ -80,6 +81,7 @@ WireGuard key generation:
 - `core-services`: deploy core infra service roles for `bind9` + `nexus`.
 - `bootstrap-clients`: bootstrap non-core client hosts to use Nexus mirrors.
 - `proxy-services`: execute Traefik role on reverse-proxy hosts.
+- `prepare-kubespray-install`: generate Kubespray install inventory under `generated/kubespray/install` using Kubespray sample + static `config/kubespray_vars` + mapped endpoint overrides from `config/kubespray-config.yml`.
 - `prepare-kubespray-files`: script-backed flow that generates Kubespray `files.list` on the controller and mirrors missing URLs from `files.list` into the config-defined Nexus raw hosted repository endpoint.
 
 ## Notes
@@ -91,6 +93,7 @@ WireGuard key generation:
 - `router-config` exports generated admin client profile to `generated/wireguard/admin-vpn.conf`.
 - Admin WireGuard profile DNS is always set to `bind9` VM IP.
 - `nexus-config` prompts for first-run activation confirmation and prints the rendered Nexus login URL before apply.
+- `prepare-kubespray-install` is idempotent and fully rebuilds `generated/kubespray/install` each run.
 - `prepare-kubespray-files` skips files that already exist in the Nexus raw repository.
 - After changing `config/proxy-access.yml`, re-run both:
   - `make router-config`

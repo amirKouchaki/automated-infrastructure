@@ -13,7 +13,8 @@ Ansible phases:
   bootstrap-clients | ansible-clients
   bootstrap-hosts | bootstrap-seed | ansible-bootstrap | ansible-seed | proxy-services
 
-Kubespray offline phase:
+Kubespray prep phases:
+  prepare-kubespray-install
   prepare-kubespray-files
 
 Utility:
@@ -234,6 +235,12 @@ case "$phase" in
   proxy-services|ansible-proxies)
     ensure_generated
     ansible_run "ansible/playbooks/03-reverse-proxies.yml"
+    ;;
+  prepare-kubespray-install)
+    ensure_generated
+    python3 "${repo_root}/scripts/prepare_kubespray_install.py" \
+      --config-dir config \
+      --env-file .env
     ;;
   prepare-kubespray-files)
     ensure_generated

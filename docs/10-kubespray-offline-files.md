@@ -4,6 +4,8 @@
 
 Prepare Kubespray offline artifacts and mirror missing files into Nexus raw hosted repositories, exposed through Traefik endpoints defined in `config/vms.yaml`.
 
+This workflow is complementary to install inventory preparation (`make prepare-kubespray-install`).
+
 ## Prerequisites
 
 - Kubespray checkout exists at `kubespray.offline.submodule_path`.

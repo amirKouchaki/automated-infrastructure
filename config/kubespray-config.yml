@@ -1,0 +1,16 @@
+kubespray_config:
+  group_vars_overrides:
+    all:
+      offline.yml:
+        files_repo: nexus.kubespray-files
+        ubuntu_repo: nexus.apt
+        docker_image_repo: nexus.docker
+        quay_image_repo: nexus.quay
+        kube_image_repo: nexus.k8s
+        github_image_repo: nexus.ghcr
+      containerd.yml:
+        containerd_registries_mirrors:
+          docker.io: nexus.docker
+          quay.io: nexus.quay
+          registry.k8s.io: nexus.k8s
+          ghcr.io: nexus.ghcr

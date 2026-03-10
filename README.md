@@ -45,7 +45,8 @@ This repository provides a phased, idempotent homelab automation workflow built 
 14. Run `make proxy-services` (apply `traefik` on reverse-proxy hosts and render Traefik routes for public endpoints defined in `config/vms.yaml`).
 15. Run `make nexus-config` (configure Nexus repositories through the rendered Nexus UI endpoint).
 16. Run `make bootstrap-clients` (switch non-core hosts to bind9+nexus mirrors).
-17. Optional: Run `make prepare-kubespray-files` (generate Kubespray `files.list` and mirror files into configured Nexus raw hosted repo endpoint).
+17. Optional: Run `make prepare-kubespray-install` (generate Kubespray install inventory under `generated/kubespray/install` from static vars + mapped endpoint overrides).
+18. Optional: Run `make prepare-kubespray-files` (generate Kubespray `files.list` and mirror files into configured Nexus raw hosted repo endpoint).
 
 Router bootstrap note:
 
@@ -76,6 +77,7 @@ Router bootstrap note:
 - `make core-services` deploys bind9+nexus service roles only.
 - `make bootstrap-clients` bootstraps non-core Linux hosts with bind9+nexus mirrors.
 - `make proxy-services` applies `traefik` role on reverse-proxy hosts.
+- `make prepare-kubespray-install` prepares Kubespray install inventory from `config/kubespray_vars` and `config/kubespray-config.yml`.
 - `make prepare-kubespray-files` generates Kubespray offline `files.list` and mirrors files to the config-defined Nexus raw endpoint.
 - `make ansible` runs service sequencing in strict order (`bootstrap-seed -> core-services -> proxy-services -> nexus-config -> bootstrap-clients`).
 - `make all` runs `validate + render`.
@@ -84,4 +86,4 @@ Router bootstrap note:
 
 ## Documentation Contract
 
-Canonical docs live in `docs/00` through `docs/10`. Structural or behavior changes must update those docs and impacted component `README.md` files.
+Canonical docs live in `docs/00` through `docs/12`. Structural or behavior changes must update those docs and impacted component `README.md` files.

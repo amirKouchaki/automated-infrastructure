@@ -3,6 +3,7 @@
 Configuration is split by concern, Laravel-style.
 
 - `app.yaml`: global app/runtime settings, DNS zones, and required environment variable names
+- `kubespray-config.yml`: mapped endpoint overrides for Kubespray `group_vars` files
 - `proxy-access.yml`: declarative proxy access policies (who can reach which public endpoints)
 - `defaults.yaml`: shared defaults for VM provisioning
 - `proxmox.yaml`: Proxmox connection settings
@@ -18,6 +19,11 @@ VM notes:
 - Each VM can define `services: []` for DNS/role wiring.
 
 Runtime secret and environment values are read from `.env` (gitignored).
+
+Kubespray static vars source:
+
+- `config/kubespray_vars/all/`
+- `config/kubespray_vars/k8s_cluster/`
 
 Common environment-driven settings:
 - `DNS_ZONES` (comma-separated DNS zones, for example `mumla.ir,homelab.arpa`)
@@ -85,6 +91,16 @@ Kubespray offline files model:
   - `target_port`
   - `params.traefik.add_prefix` in form `/repository/<raw-repo-name>`
 - `<raw-repo-name>` in endpoint `add_prefix` must exist in `nexus.raw_hosted_repositories`.
+
+Kubespray install prep mapping model:
+
+- `kubespray-config.yml` `kubespray_config.group_vars_overrides.<group>.<file>.<var> = <service>.<endpoint>`
+- Supported groups: `all`, `k8s_cluster`.
+- Dynamic rules support:
+  - `offline.yml`: mapped endpoint values render as URL (`https://<public_fqdn>`).
+  - `containerd.yml`: use key `containerd_registries_mirrors` as map of `<registry-prefix> -> <service>.<endpoint>`; rendered value is Kubespray `containerd_registries_mirrors` list with `host=https://<public_fqdn>`, `capabilities=["pull","resolve"]`, `skip_verify=false`.
+- All dynamic overrides are written as generated sidecar files `group_vars/<group>/99-generated-<file-stem>.yml`; base source files are not rewritten.
+- Dynamic override target files must exist in `config/kubespray_vars/<group>/`.
 
 Scope note:
 

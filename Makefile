@@ -15,7 +15,8 @@
 #  12) make proxy-services
 #  13) make nexus-config
 #  14) make bootstrap-clients
-#  15) make prepare-kubespray-files (optional)
+#  15) make prepare-kubespray-install (optional)
+#  16) make prepare-kubespray-files (optional)
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
@@ -45,7 +46,8 @@ help:
 	@echo " 12) make proxy-services"
 	@echo " 13) make nexus-config"
 	@echo " 14) make bootstrap-clients"
-	@echo " 15) make prepare-kubespray-files (optional)"
+	@echo " 15) make prepare-kubespray-install (optional)"
+	@echo " 16) make prepare-kubespray-files (optional)"
 	@echo ""
 	@echo "Setup:"
 	@echo "  setup                Create local venv + install Python deps + collections"
@@ -75,6 +77,7 @@ help:
 	@echo "  (legacy aliases still work: tf01..tf05, ansible-bootstrap/seed/core/clients/proxies)"
 	@echo ""
 	@echo "Kubespray offline targets:"
+	@echo "  prepare-kubespray-install Generate Kubespray install inventory under generated/kubespray/install"
 	@echo "  prepare-kubespray-files  Generate Kubespray files.list and mirror files to Nexus raw repo"
 	@echo ""
 	@echo "Utilities:"
@@ -193,6 +196,11 @@ core-services:
 # Deploy reverse-proxy services (Traefik only).
 proxy-services:
 	./scripts/run-phase.sh proxy-services
+
+.PHONY: prepare-kubespray-install
+# Generate Kubespray install inventory from static vars + mapped endpoint overrides.
+prepare-kubespray-install:
+	./scripts/run-phase.sh prepare-kubespray-install
 
 .PHONY: prepare-kubespray-files
 # Generate Kubespray offline files.list and mirror files to configured Nexus raw repo endpoint.
