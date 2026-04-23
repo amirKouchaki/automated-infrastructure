@@ -24,11 +24,11 @@ module "linux_vm" {
   sudo_user           = var.sudo_user
   sudo_user_password  = var.sudo_user_password
   sudo_user_sshkeys   = var.ssh_keys
-  efi_storage         = var.efi_storage
-  main_disk_storage   = var.disk_profiles[each.value.disk_profile].storage_pool
+  efi_storage         = var.disk_profiles[each.value.efi_disk_profile].storage_pool
+  main_disk_storage   = var.disk_profiles[each.value.main_disk_profile].storage_pool
   main_disk_size      = each.value.main_disk_size
-  main_disk_is_ssd    = var.disk_profiles[each.value.disk_profile].is_ssd
-  cloudinit_storage   = var.cloudinit_storage
+  main_disk_is_ssd    = var.disk_profiles[each.value.main_disk_profile].is_ssd
+  cloudinit_storage   = var.disk_profiles[each.value.cloudinit_disk_profile].storage_pool
   network_bridge_name = var.network_bridge
   network_vlan_tag    = each.value.vlan_tag
   vm_tags             = each.value.vm_tags

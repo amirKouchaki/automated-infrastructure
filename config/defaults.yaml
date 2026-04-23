@@ -10,15 +10,13 @@ defaults:
     - 1.1.1.1
     - 8.8.8.8
   data_dir_suffix: _data
-  efi_storage: ${PROXMOX_EFI_STORAGE:-vm-drives}
-  cloudinit_storage: ${PROXMOX_CLOUDINIT_STORAGE:-vm-drives}
   disks:
-    local_lvm:
+    local-lvm:
       storage_pool: local-lvm
       is_ssd: true
-    vm_drives:
+    vm-drives:
       storage_pool: vm-drives
       is_ssd: true
-    hdd_tank:
+    hdd-tank:
       storage_pool: hdd-tank
       is_ssd: false

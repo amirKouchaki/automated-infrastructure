@@ -15,7 +15,11 @@ Configuration is split by concern, Laravel-style.
 VM notes:
 
 - `host_offset` sets the last octet in VLAN subnet (`192.168.<tag>.<host_offset>`).
-- `disk_profile` defaults to `vm_drives` if omitted.
+- `disk_profiles` is required per VM and must include `efi`, `main`, and `cloudinit`.
+- Each `disk_profiles.*` value references a key under `defaults.disks` (profile names), not a raw Proxmox storage ID.
+  - No disk profile names are hardcoded; any profile key under `defaults.disks` is valid.
+  - `vm_drives` and `vm-drives` are both accepted and normalized to `vm-drives`.
+  - `defaults.disks.<profile>.storage_pool` carries the actual Proxmox storage name (for example `vm-drives`).
 - Each VM can define `services: []` for DNS/role wiring.
 
 Runtime secret and environment values are read from `.env` (gitignored).

@@ -57,14 +57,6 @@ variable "ssh_keys" {
   type = list(string)
 }
 
-variable "efi_storage" {
-  type = string
-}
-
-variable "cloudinit_storage" {
-  type = string
-}
-
 variable "disk_profiles" {
   type = map(object({
     storage_pool = string
@@ -82,21 +74,23 @@ variable "bind9_dns_server" {
 
 variable "vms" {
   type = list(object({
-    name           = string
-    is_core        = bool
-    description    = string
-    vlan_name      = string
-    vlan_group     = string
-    vlan_tag       = number
-    vmid_offset    = number
-    vmid           = number
-    ip             = string
-    gateway        = string
-    cpu            = number
-    memory         = number
-    main_disk_size = number
-    disk_profile   = string
-    ansible_groups = list(string)
-    vm_tags        = list(string)
+    name                   = string
+    is_core                = bool
+    description            = string
+    vlan_name              = string
+    vlan_group             = string
+    vlan_tag               = number
+    vmid_offset            = number
+    vmid                   = number
+    ip                     = string
+    gateway                = string
+    cpu                    = number
+    memory                 = number
+    main_disk_size         = number
+    efi_disk_profile       = string
+    main_disk_profile      = string
+    cloudinit_disk_profile = string
+    ansible_groups         = list(string)
+    vm_tags                = list(string)
   }))
 }

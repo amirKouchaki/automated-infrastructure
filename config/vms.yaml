@@ -7,7 +7,10 @@ vms:
       cpu: 2
       memory: 2048
       main_disk_size: 32
-      disk_profile: vm_drives
+      disk_profiles:
+        efi: vm-drives
+        main: vm-drives
+        cloudinit: vm-drives
       ansible_groups: [bind9, dns, core]
       description: Internal DNS server
       services: []
@@ -18,7 +21,10 @@ vms:
       cpu: 2
       memory: 8196
       main_disk_size: 40
-      disk_profile: vm_drives
+      disk_profiles:
+        efi: vm-drives
+        main: vm-drives
+        cloudinit: vm-drives
       ansible_groups: [registry, nexus, artifact_repo, core]
       description: Artifact repository host
       services:
@@ -101,7 +107,10 @@ vms:
       cpu: 1
       memory: 2048
       main_disk_size: 32
-      disk_profile: vm_drives
+      disk_profiles:
+        efi: vm-drives
+        main: vm-drives
+        cloudinit: vm-drives
       ansible_groups: [dmz_reverse_proxy, reverse_proxy, core]
       description: Reverse proxy for DMZ domains
       services: []
@@ -114,7 +123,10 @@ vms:
       cpu: 1
       memory: 2048
       main_disk_size: 32
-      disk_profile: vm_drives
+      disk_profiles:
+        efi: vm-drives
+        main: vm-drives
+        cloudinit: vm-drives
       ansible_groups: [internal_ingress, reverse_proxy, core]
       description: Reverse proxy for internal domains
       services:
@@ -138,7 +150,10 @@ vms:
       cpu: 4
       memory: 4096
       main_disk_size: 50
-      disk_profile: vm_drives
+      disk_profiles:
+        efi: vm-drives
+        main: vm-drives
+        cloudinit: vm-drives
       ansible_groups: [k8s_cluster, k8s_control_plane]
       description: Kubernetes control plane node
       services: []
@@ -149,7 +164,10 @@ vms:
       cpu: 4
       memory: 4096
       main_disk_size: 50
-      disk_profile: vm_drives
+      disk_profiles:
+        efi: vm-drives
+        main: vm-drives
+        cloudinit: vm-drives
       ansible_groups: [k8s_cluster, k8s_worker]
       description: Kubernetes worker node
       services: []
@@ -160,7 +178,10 @@ vms:
       cpu: 4
       memory: 4096
       main_disk_size: 50
-      disk_profile: vm_drives
+      disk_profiles:
+        efi: vm-drives
+        main: vm-drives
+        cloudinit: vm-drives
       ansible_groups: [k8s_cluster, k8s_worker]
       description: Kubernetes worker node
       services: []
@@ -173,7 +194,10 @@ vms:
       cpu: 4
       memory: 4096
       main_disk_size: 400
-      disk_profile: vm_drives
+      disk_profiles:
+        efi: vm-drives
+        main: vm-drives
+        cloudinit: vm-drives
       ansible_groups: [media, jelly_fin]
       description: Jellyfin for movies
       services: []

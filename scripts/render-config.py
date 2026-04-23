@@ -321,8 +321,6 @@ def main() -> int:
         "network_bridge": networking["bridges"]["lan"],
         "sudo_user": defaults["sudo_user"],
         "ssh_keys": defaults["ssh_keys"],
-        "efi_storage": defaults["efi_storage"],
-        "cloudinit_storage": defaults["cloudinit_storage"],
         "disk_profiles": defaults["disks"],
         "default_dns_servers": defaults["bootstrap_dns_servers"],
         "bind9_dns_server": bind9_ip,

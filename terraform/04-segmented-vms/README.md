@@ -15,7 +15,7 @@
 
 - Rendered segmented VM list
 - Proxmox auth and template inputs
-- `efi_storage` and `cloudinit_storage`
+- Per-VM `disk_profiles` mapping (`efi`, `main`, `cloudinit`) resolved from `defaults.disks`
 - `sudo_user_password` from environment (`TF_VAR_sudo_user_password`)
 
 ## Outputs

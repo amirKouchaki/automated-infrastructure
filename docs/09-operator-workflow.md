@@ -93,6 +93,7 @@ WireGuard key generation:
 - `router-config` exports generated admin client profile to `generated/wireguard/admin-vpn.conf`.
 - Admin WireGuard profile DNS is always set to `bind9` VM IP.
 - `nexus-config` prompts for first-run activation confirmation and prints the rendered Nexus login URL before apply.
+- Every Terraform phase runs `plan` first and prompts for explicit confirmation before `apply`.
 - `prepare-kubespray-install` is idempotent and fully rebuilds `generated/kubespray/install` each run.
 - `prepare-kubespray-files` skips files that already exist in the Nexus raw repository.
 - After changing `config/proxy-access.yml`, re-run both:

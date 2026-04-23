@@ -45,7 +45,11 @@
 - `is_core: true` routes VM to Terraform phase `03-core-vms`.
 - `is_core: false` routes VM to Terraform phase `04-segmented-vms`.
 - `host_offset` in VM config maps to `192.168.<vlan_tag>.<host_offset>`.
-- If `disk_profile` is omitted, default profile is `vm_drives`.
+- `disk_profiles` is required per VM and includes `efi`, `main`, and `cloudinit`.
+- `disk_profiles` values are profile keys from `defaults.disks` (kebab-case form); `vm_drives` in VM config is accepted and normalized to `vm-drives`.
+- No disk profile names are hardcoded; any profile key under `defaults.disks` is valid.
+- Proxmox storage identifiers stay in `defaults.disks.<profile>.storage_pool` (for example `vm-drives`).
+- `disk_profiles.efi` maps to EFI disk storage, `disk_profiles.main` maps to main disk storage, and `disk_profiles.cloudinit` maps to cloud-init storage.
 
 ## Inventory Contract
 

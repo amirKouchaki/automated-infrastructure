@@ -25,11 +25,11 @@
 
 Terraform targets:
 
-- `make router-vm`: Phase 01, creates RouterOS VM in Proxmox.
-- `make router-config`: Phase 02, configures RouterOS interfaces, bridge, VLAN gateways, NAT, and baseline firewall.
-- `make core-vms`: Phase 03, creates Linux VMs where `is_core: true`.
-- `make segmented-vms`: Phase 04, creates Linux VMs where `is_core: false`.
-- `make nexus-config`: Phase 05, configures Nexus apt/docker/raw repositories and connectors.
+- `make router-vm`: Phase 01, creates RouterOS VM in Proxmox (`terraform plan` + confirmation prompt before apply).
+- `make router-config`: Phase 02, configures RouterOS interfaces, bridge, VLAN gateways, NAT, and baseline firewall (`terraform plan` + confirmation prompt before apply).
+- `make core-vms`: Phase 03, creates Linux VMs where `is_core: true` (`terraform plan` + confirmation prompt before apply).
+- `make segmented-vms`: Phase 04, creates Linux VMs where `is_core: false` (`terraform plan` + confirmation prompt before apply).
+- `make nexus-config`: Phase 05, configures Nexus apt/docker/raw repositories and connectors (`terraform plan` + confirmation prompt before apply).
 
 Ansible targets:
 

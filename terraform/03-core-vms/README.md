@@ -15,8 +15,8 @@
 
 - Rendered VM list for core set
 - Proxmox provider auth values
-- Linux template, SSH keys, disk profiles
-- `efi_storage` and `cloudinit_storage`
+- Linux template and SSH keys
+- Per-VM `disk_profiles` mapping (`efi`, `main`, `cloudinit`) resolved from `defaults.disks` (no global EFI/cloud-init storage vars)
 - `sudo_user_password` from environment (`TF_VAR_sudo_user_password`)
 
 ## Outputs

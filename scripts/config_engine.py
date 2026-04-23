@@ -807,8 +807,6 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         issues,
     )
     _ensure_non_empty_string(_get(config, ["defaults", "data_dir_suffix"], issues), "defaults.data_dir_suffix", issues)
-    _ensure_non_empty_string(_get(config, ["defaults", "efi_storage"], issues), "defaults.efi_storage", issues)
-    _ensure_non_empty_string(_get(config, ["defaults", "cloudinit_storage"], issues), "defaults.cloudinit_storage", issues)
 
     sudo_user_password_env = defaults.get("sudo_user_password_env")
     if isinstance(sudo_user_password_env, str):
@@ -822,21 +820,34 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         issues,
     )
 
-    disks = _get(config, ["defaults", "disks"], issues)
-    if not isinstance(disks, dict):
+    disks_raw = _get(config, ["defaults", "disks"], issues)
+    if not isinstance(disks_raw, dict):
         issues.errors.append("defaults.disks must be an object")
-        disks = {}
+        disks_raw = {}
 
-    for profile in ["local_lvm", "vm_drives", "hdd_tank"]:
-        if profile not in disks:
-            issues.missing_fields.append(f"defaults.disks.{profile}")
+    disks: Dict[str, Any] = {}
+    for profile_raw, profile_obj in disks_raw.items():
+        if not isinstance(profile_raw, str) or not profile_raw.strip():
+            issues.errors.append("defaults.disks keys must be non-empty strings")
             continue
-        profile_obj = disks[profile]
+        profile = profile_raw.strip().replace("_", "-")
+        if profile in disks:
+            issues.errors.append(
+                f"defaults.disks has duplicate profile alias for '{profile}' "
+                f"({profile_raw} conflicts with another key)"
+            )
+            continue
+        disks[profile] = profile_obj
+
+    if not disks:
+        issues.errors.append("defaults.disks must contain at least one disk profile")
+    for profile, profile_obj in disks.items():
         if not isinstance(profile_obj, dict):
             issues.errors.append(f"defaults.disks.{profile} must be an object")
             continue
         _ensure_non_empty_string(profile_obj.get("storage_pool"), f"defaults.disks.{profile}.storage_pool", issues)
         _ensure_bool(profile_obj.get("is_ssd"), f"defaults.disks.{profile}.is_ssd", issues)
+    default_disk_profile = next(iter(disks.keys()), "")
 
     networking = _get(config, ["networking"], issues) or {}
     bridges = _get(config, ["networking", "bridges"], issues) or {}
@@ -1285,6 +1296,7 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                 "cpu",
                 "memory",
                 "main_disk_size",
+                "disk_profiles",
                 "ansible_groups",
                 "description",
             ]:
@@ -1365,15 +1377,34 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                 elif vm_name is not None:
                     seen_ips[ip_value] = vm_name
 
-            disk_profile = vm.get("disk_profile", "vm_drives")
-            if isinstance(disk_profile, str):
-                if disk_profile not in disks:
+            vm_disk_profiles = vm.get("disk_profiles")
+            if not isinstance(vm_disk_profiles, dict):
+                issues.errors.append(f"{vm_path}.disk_profiles must be an object")
+                vm_disk_profiles = {}
+
+            def _normalize_vm_disk_profile(profile_key: str) -> str:
+                field_path = f"{vm_path}.disk_profiles.{profile_key}"
+                profile_value = vm_disk_profiles.get(profile_key)
+                if profile_value is None:
+                    issues.missing_fields.append(field_path)
+                    return default_disk_profile
+                if not isinstance(profile_value, str):
+                    issues.errors.append(f"{field_path} must be a string")
+                    return default_disk_profile
+                normalized_profile = profile_value.strip().replace("_", "-")
+                if not normalized_profile:
+                    issues.errors.append(f"{field_path} must be a non-empty string")
+                    return default_disk_profile
+                if normalized_profile not in disks:
                     issues.errors.append(
-                        f"{vm_path}.disk_profile {disk_profile} does not exist in defaults.disks"
+                        f"{field_path}={normalized_profile} does not exist in defaults.disks"
                     )
-            else:
-                issues.errors.append(f"{vm_path}.disk_profile must be a string")
-                disk_profile = "vm_drives"
+                    return default_disk_profile
+                return normalized_profile
+
+            efi_disk_profile = _normalize_vm_disk_profile("efi")
+            main_disk_profile = _normalize_vm_disk_profile("main")
+            cloudinit_disk_profile = _normalize_vm_disk_profile("cloudinit")
 
             ansible_groups = vm.get("ansible_groups")
             if not isinstance(ansible_groups, list):
@@ -1623,7 +1654,9 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                         "cpu": vm.get("cpu"),
                         "memory": vm.get("memory"),
                         "main_disk_size": vm.get("main_disk_size"),
-                        "disk_profile": disk_profile,
+                        "efi_disk_profile": efi_disk_profile,
+                        "main_disk_profile": main_disk_profile,
+                        "cloudinit_disk_profile": cloudinit_disk_profile,
                         "ansible_groups": normalized_ansible_groups,
                         "vm_tags": vm_tags,
                         "services": normalized_vm_services,
@@ -2275,6 +2308,7 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         "proxmox": proxmox,
         "defaults": {
             **defaults,
+            "disks": disks,
             "ssh_keys": ssh_keys,
             "bootstrap_dns_servers": bootstrap_dns_servers,
         },
