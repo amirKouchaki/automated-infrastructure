@@ -88,7 +88,7 @@ resource "nexus_repository_apt_proxy" "apt_arvan_proxy" {
 
   http_client {
     blocked    = false
-    auto_block = true
+    auto_block = false
     connection {
       use_trust_store = startswith(lower(var.apt_proxy_remote_url), "https://")
     }

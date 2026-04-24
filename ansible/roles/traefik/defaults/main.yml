@@ -33,8 +33,8 @@ traefik_certificates_resolver_name: letsencrypt
 traefik_acme_storage_file: acme.json
 traefik_acme_dns_challenge_provider: arvancloud
 traefik_acme_dns_challenge_resolvers:
-  - "1.1.1.1:53"
-  - "8.8.8.8:53"
+  - "217.218.127.127:53"
+  - "217.218.155.155:53"
 
 traefik_arvancloud_api_key: !vault |
   $ANSIBLE_VAULT;1.2;AES256;traefik

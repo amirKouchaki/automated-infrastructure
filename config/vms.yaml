@@ -23,7 +23,7 @@ vms:
       main_disk_size: 40
       disk_profiles:
         efi: vm-drives
-        main: vm-drives
+        main: hdd-tank
         cloudinit: vm-drives
       ansible_groups: [registry, nexus, artifact_repo, core]
       description: Artifact repository host
@@ -196,7 +196,7 @@ vms:
       main_disk_size: 400
       disk_profiles:
         efi: vm-drives
-        main: vm-drives
+        main: hdd-tank
         cloudinit: vm-drives
       ansible_groups: [media, jelly_fin]
       description: Jellyfin for movies

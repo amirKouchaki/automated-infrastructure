@@ -128,33 +128,10 @@ terraform_apply() {
   local phase_dir="$1"
   local var_file="$2"
   local tf_dir="${repo_root}/${phase_dir}"
-  local plan_dir="${repo_root}/generated/terraform-plans"
-  local plan_file=""
 
   prepare_terraform_env "${phase_dir}"
   terraform -chdir="${tf_dir}" init -input=false
-
-  mkdir -p "${plan_dir}"
-  plan_file="$(mktemp "${plan_dir}/$(basename "${phase_dir}")-XXXXXX.tfplan")"
-
-  terraform -chdir="${tf_dir}" plan \
-    -input=false \
-    -var-file="${repo_root}/${var_file}" \
-    -out="${plan_file}"
-
-  read -r -p "Apply this Terraform plan for ${phase_dir}? [y/N]: " reply
-  case "${reply}" in
-    y|Y|yes|YES)
-      terraform -chdir="${tf_dir}" apply -input=false "${plan_file}"
-      ;;
-    *)
-      rm -f "${plan_file}"
-      echo "Aborted ${phase_dir} apply."
-      exit 1
-      ;;
-  esac
-
-  rm -f "${plan_file}"
+  terraform -chdir="${tf_dir}" apply -input=true -var-file="${repo_root}/${var_file}"
 }
 
 write_router_config_artifacts() {
