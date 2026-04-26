@@ -1,8 +1,9 @@
 proxy_access:
-  # Defaults apply when no binding matches a VM.
+  # defaults.internal_profile applies to internal endpoints when no binding matches a VM.
+  # defaults.dmz_profile applies globally to all DMZ endpoints.
   defaults:
     internal_profile: deny-all
-    dmz_profile: allow-all
+    dmz_profile: full-access
     wireguard_always_allow: true
 
   # Profiles are reusable permission sets.
@@ -10,7 +11,7 @@ proxy_access:
     deny-all:
       allow_endpoints: []
 
-    allow-all:
+    full-access:
       allow_endpoints: ["*"]
 
     mirrors-only:
@@ -21,11 +22,12 @@ proxy_access:
         - nexus.k8s
         - nexus.ghcr
 
+  # Bindings are internal-only. They do not alter DMZ policy.
   # Match keys can include any of: vms, groups, vlans.
   # Precedence: vms > groups > vlans > defaults.
   # Same precedence: last matching binding wins.
   bindings:
-    - profile: allow-all
+    - profile: full-access
       match:
         groups:
           - core

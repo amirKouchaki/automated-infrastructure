@@ -20,9 +20,13 @@
 - Optional `traefik_routes` list to override what this role consumes
 - ACME DNS challenge inputs:
   - `traefik_acme_dns_challenge_provider` (default `arvancloud`)
-  - `traefik_acme_dns_challenge_resolvers` (default `["1.1.1.1:53", "8.8.8.8:53"]`)
+  - `traefik_acme_dns_challenge_resolvers` (resolver list used for ACME DNS lookups)
+  - `traefik_acme_renew_before_days` (default `60`; rendered as `certificatesDuration = days * 72` hours)
   - `traefik_arvancloud_api_key` (rendered to compose `.env` as `ARVANCLOUD_API_KEY`)
   - `traefik_arvancloud_email` (used as ACME account email and exported in `.env`)
+- Traefik v3 entrypoint safety toggles:
+  - `traefik_entrypoint_sanitize_path` (default `false`)
+  - `traefik_entrypoint_encode_query_semicolons` (default `false`)
 - Optional Traefik overrides via `services[].params.traefik` and/or `services[].endpoints[].params.traefik`:
   - `entry_points` (or `entrypoints`): list/string
   - `tls`: bool
@@ -166,15 +170,15 @@ http:
           - url: "http://minio-console.homelab.arpa:9001"
 ```
 
-### DMZ Traefik Dashboard (Recommended Pattern)
+### Internal/VPN Traefik Dashboard (Recommended Pattern)
 
-Use a public FQDN for exposure and route directly to Traefik internal service:
+Keep dashboard on internal scope (or VPN-only access) and route directly to Traefik internal service:
 
 ```yaml
 services:
   - name: traefik
     enabled: true
-    type: dmz
+    type: internal
     endpoints:
       - name: dashboard
         public_fqdn: traefik.mumla.ir
@@ -203,12 +207,13 @@ http:
 Notes:
 - No `local_fqdn` / `target_port` needed for this pattern.
 - No local DNS record is created for endpoints that only use internal service routing.
-- Public exposure is controlled by `public_fqdn`.
+- Exposure is controlled by endpoint type + access policy (`internal` is recommended for admin surfaces).
 
 ## Idempotency Notes
 
 - Templates and file writes are deterministic.
 - Compose deployment converges on reruns.
+- Static config changes notify a handler that restarts the Traefik container.
 - Generated routes are derived from `services` + role variables.
 - Existing dynamic files are not pruned by this role; only current endpoint files are applied/updated.
 - Role does not enforce validation guards; it applies provided configuration as-is.

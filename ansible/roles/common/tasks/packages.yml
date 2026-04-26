@@ -8,7 +8,7 @@
 - name: Set Ubuntu mirror URI in deb822 sources
   ansible.builtin.replace:
     path: /etc/apt/sources.list.d/ubuntu.sources
-    regexp: '^(\s*URIs:\s*).*$'
+    regexp: '^(\s*URIs:\s*)(?!{{ common_apt_mirror_uri | regex_escape }}\s*$).*$'
     replace: '\1{{ common_apt_mirror_uri }}'
   when:
     - ansible_facts['os_family'] == 'Debian'

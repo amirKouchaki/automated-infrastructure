@@ -37,6 +37,11 @@ proxy_access:
         vlans: [<vlan-name>, ...]
 ```
 
+Binding scope:
+
+- Bindings apply to `internal` endpoints only.
+- `dmz` endpoints use only `defaults.dmz_profile` globally.
+
 ## Endpoint Refs
 
 - Format: `<service>.<endpoint>`
@@ -50,7 +55,7 @@ proxy_access:
 ## Wildcard Semantics
 
 - `allow_endpoints: []` -> deny-all.
-- `allow_endpoints: ["*"]` -> allow-all.
+- `allow_endpoints: ["*"]` -> full-access.
 - `["*", "nexus.apt"]` is invalid (cannot mix wildcard with explicit refs).
 
 ## Match Semantics
@@ -71,12 +76,17 @@ Matches only VMs that are in group `core` and VLAN `infra`.
 
 ## Precedence
 
-For each VM, effective bound profile selection:
+For each VM, effective `internal` profile selection:
 
 1. binding with `match.vms` (highest)
 2. binding with `match.groups`
 3. binding with `match.vlans`
-4. defaults (`internal_profile` / `dmz_profile`) if no binding matches
+4. defaults (`internal_profile`) if no binding matches
+
+DMZ precedence:
+
+- bindings do not apply.
+- global `defaults.dmz_profile` is used for every DMZ endpoint.
 
 Tie at same precedence: last binding in file wins.
 
@@ -86,13 +96,13 @@ Tie at same precedence: last binding in file wins.
 proxy_access:
   defaults:
     internal_profile: deny-all
-    dmz_profile: allow-all
+    dmz_profile: full-access
     wireguard_always_allow: true
 
   profiles:
     deny-all:
       allow_endpoints: []
-    allow-all:
+    full-access:
       allow_endpoints: ["*"]
     mirrors-only:
       allow_endpoints:
@@ -100,26 +110,27 @@ proxy_access:
         - nexus.docker
 
   bindings:
-    - profile: allow-all
+    - profile: full-access
       match:
         groups: [core]
     - profile: mirrors-only
       match:
-        vlans: [k8s]
+        vlans: [k8s, media, standalone-apps, storage]
 ```
 
 Outcome:
 
-- `core` hosts can access all public routes.
-- `k8s` hosts can access only `apt` + `docker` routes.
-- all other VMs follow defaults (`internal` deny-all, `dmz` allow-all).
+- `core` hosts can access all internal routes.
+- `k8s/media/standalone-apps/storage` hosts can access only `apt` + `docker` routes.
+- all other VMs follow defaults (`internal` deny-all).
+- DMZ routes follow global `dmz_profile` (`full-access` in this example).
 
 ## Generated Outputs
 
 `scripts/render-config.py` emits:
 
 - `generated/ansible/group_vars_all.yml`
-  - `services[].allowed_source_cidrs`
+  - `services[].allowed_source_cidrs` (present only when route filtering is required)
   - `proxy_access_effective_vm_profile`
   - `proxy_access_endpoint_source_cidrs`
   - `internal_ingress_allowed_source_cidrs`
@@ -138,7 +149,8 @@ Outcome:
 - Each public route gets:
   - existing optional middlewares (for example `addPrefix`)
   - optional `ipAllowList` generated from `allowed_source_cidrs`
-- If source is not in the list, Traefik returns `403`.
+- Internal endpoints use binding-resolved allowlists.
+- DMZ endpoints use global `dmz_profile` behavior.
 
 ## WireGuard Behavior
 
@@ -165,7 +177,7 @@ Two controls both apply:
 - Ensure the endpoint exists and is enabled with `public_fqdn` in `config/vms.yaml`.
 
 4. Unexpected profile choice.
-- Check binding precedence (`vms > groups > vlans`) and binding order (last wins at same precedence).
+- Check binding precedence (`vms > groups > vlans`) and binding order (last wins at same precedence) for internal routes.
 
 ## Apply Order
 

@@ -5,18 +5,19 @@
 #   2) make key-generate
 #   3) make validate
 #   4) make render
-#   5) make router-vm
-#   6) manual router bootstrap checkpoint
-#   7) make router-config
-#   8) make core-vms
-#   9) make segmented-vms
-#  10) make bootstrap-seed
-#  11) make core-services
-#  12) make proxy-services
-#  13) make nexus-config
-#  14) make bootstrap-clients
-#  15) make prepare-kubespray-install (optional)
-#  16) make prepare-kubespray-files (optional)
+#   5) make terraform-init-all (optional)
+#   6) make router-vm
+#   7) manual router bootstrap checkpoint
+#   8) make router-config
+#   9) make core-vms
+#  10) make segmented-vms
+#  11) make bootstrap-seed
+#  12) make core-services
+#  13) make proxy-services
+#  14) make nexus-config
+#  15) make bootstrap-clients
+#  16) make prepare-kubespray-install (optional)
+#  17) make prepare-kubespray-files (optional)
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
@@ -36,18 +37,19 @@ help:
 	@echo "  2) make key-generate"
 	@echo "  3) make validate"
 	@echo "  4) make render"
-	@echo "  5) make router-vm"
-	@echo "  6) manual router checkpoint (discover DHCP IP if needed)"
-	@echo "  7) make router-config"
-	@echo "  8) make core-vms"
-	@echo "  9) make segmented-vms"
-	@echo " 10) make bootstrap-seed"
-	@echo " 11) make core-services"
-	@echo " 12) make proxy-services"
-	@echo " 13) make nexus-config"
-	@echo " 14) make bootstrap-clients"
-	@echo " 15) make prepare-kubespray-install (optional)"
-	@echo " 16) make prepare-kubespray-files (optional)"
+	@echo "  5) make terraform-init-all (optional)"
+	@echo "  6) make router-vm"
+	@echo "  7) manual router checkpoint (discover DHCP IP if needed)"
+	@echo "  8) make router-config"
+	@echo "  9) make core-vms"
+	@echo " 10) make segmented-vms"
+	@echo " 11) make bootstrap-seed"
+	@echo " 12) make core-services"
+	@echo " 13) make proxy-services"
+	@echo " 14) make nexus-config"
+	@echo " 15) make bootstrap-clients"
+	@echo " 16) make prepare-kubespray-install (optional)"
+	@echo " 17) make prepare-kubespray-files (optional)"
 	@echo ""
 	@echo "Setup:"
 	@echo "  setup                Create local venv + install Python deps + collections"
@@ -65,6 +67,7 @@ help:
 	@echo "  core-vms             Phase 03: create core Linux VMs (plan + confirmation prompt)"
 	@echo "  segmented-vms        Phase 04: create segmented Linux VMs (plan + confirmation prompt)"
 	@echo "  nexus-config         Phase 05: configure Nexus repos (plan + confirmation prompt)"
+	@echo "  terraform-init-all   Render + terraform init for all discovered phase roots under terraform/"
 	@echo "  manual-router-checkpoint  Print first-time router bootstrap reminder"
 	@echo ""
 	@echo "Ansible phase targets (human-readable):"
@@ -74,7 +77,6 @@ help:
 	@echo "  proxy-services       Apply traefik role on reverse-proxy hosts (no common/docker)"
 	@echo "  bootstrap-clients    Apply bind9+nexus mirror bootstrap to non-core Linux hosts"
 	@echo "  ansible              Run service sequence (bootstrap-seed -> core-services -> proxy-services -> nexus-config -> clients)"
-	@echo "  (legacy aliases still work: tf01..tf05, ansible-bootstrap/seed/core/clients/proxies)"
 	@echo ""
 	@echo "Kubespray offline targets:"
 	@echo "  prepare-kubespray-install Generate Kubespray install inventory under generated/kubespray/install"
@@ -147,6 +149,11 @@ segmented-vms:
 nexus-config:
 	./scripts/run-phase.sh nexus-config
 
+.PHONY: terraform-init-all
+# Render config and initialize all terraform phase roots discovered under terraform/.
+terraform-init-all:
+	./scripts/run-phase.sh terraform-init-all
+
 .PHONY: manual-router-checkpoint
 # Manual checkpoint between router-vm and router-config.
 manual-router-checkpoint:
@@ -163,14 +170,6 @@ manual-router-checkpoint:
 	@echo "     ROUTEROS_PROVIDER_SCHEME=http|https"
 	@echo "     ROUTEROS_PROVIDER_PORT=<rest-port>"
 	@echo ""
-
-# -- Terraform phase aliases (backward compatibility) -------------------------
-.PHONY: tf01 tf02 tf03 tf04 tf05
-tf01: router-vm
-tf02: router-config
-tf03: core-vms
-tf04: segmented-vms
-tf05: nexus-config
 
 # -- Ansible phases (primary names) -------------------------------------------
 .PHONY: bootstrap-clients
@@ -215,14 +214,6 @@ ansible:
 	$(MAKE) proxy-services
 	$(MAKE) nexus-config
 	$(MAKE) bootstrap-clients
-
-# -- Ansible phase aliases (backward compatibility) ---------------------------
-.PHONY: ansible-bootstrap ansible-seed ansible-core ansible-clients ansible-proxies
-ansible-bootstrap: bootstrap-seed
-ansible-seed: bootstrap-seed
-ansible-core: core-services
-ansible-clients: bootstrap-clients
-ansible-proxies: proxy-services
 
 # -- Convenience ----------------------------------------------------------------
 .PHONY: all

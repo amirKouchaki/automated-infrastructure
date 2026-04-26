@@ -2,9 +2,10 @@ options {
 	directory "/var/cache/bind";
 
 
+	 // TODO: Make forwarders variable-driven (role vars/rendered config) instead of hardcoded values.
 	 forwarders {
-		1.1.1.1;
-		8.8.8.8;
+		217.218.155.155;
+		217.218.127.127;
 	 };
 
 	allow-query { any; };

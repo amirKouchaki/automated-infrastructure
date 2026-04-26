@@ -90,6 +90,7 @@ variable "vms" {
     efi_disk_profile       = string
     main_disk_profile      = string
     cloudinit_disk_profile = string
+    dns_servers            = optional(list(string))
     ansible_groups         = list(string)
     vm_tags                = list(string)
   }))

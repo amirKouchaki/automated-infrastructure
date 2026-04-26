@@ -16,6 +16,8 @@
 - Rendered VM list for core set
 - Proxmox provider auth values
 - Linux template and SSH keys
+- `default_dns_servers` from `defaults.bootstrap_dns_servers` (public resolver list sourced from `BOOTSTRAP_DNS_SERVERS`)
+- Optional per-VM `dns_servers` override from render policy (core `reverse_proxy` VMs are forced to bind9 DNS)
 - Per-VM `disk_profiles` mapping (`efi`, `main`, `cloudinit`) resolved from `defaults.disks` (no global EFI/cloud-init storage vars)
 - `sudo_user_password` from environment (`TF_VAR_sudo_user_password`)
 

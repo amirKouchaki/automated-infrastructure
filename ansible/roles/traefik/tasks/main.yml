@@ -52,6 +52,7 @@
     owner: root
     group: root
     mode: "0644"
+  notify: Restart Traefik container
 
 - name: Select services used by Traefik template rendering
   ansible.builtin.set_fact:

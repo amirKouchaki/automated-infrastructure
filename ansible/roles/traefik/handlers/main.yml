@@ -1,0 +1,15 @@
+---
+- name: Restart Traefik container
+  ansible.builtin.command:
+    argv:
+      - docker
+      - compose
+      - --env-file
+      - "{{ traefik_base_path }}/.env"
+      - -f
+      - "{{ traefik_base_path }}/docker-compose.yml"
+      - restart
+      - "{{ traefik_container_name }}"
+  args:
+    chdir: "{{ traefik_base_path }}"
+  changed_when: true

@@ -6,9 +6,7 @@ defaults:
   sudo_user_password_env: SUDO_USER_PASSWORD
   ssh_keys:
     - ${SSH_PUBLIC_KEY}
-  bootstrap_dns_servers:
-    - 1.1.1.1
-    - 8.8.8.8
+  bootstrap_dns_servers: ${BOOTSTRAP_DNS_SERVERS:-1.1.1.1,8.8.8.8}
   data_dir_suffix: _data
   disks:
     local-lvm:

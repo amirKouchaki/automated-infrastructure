@@ -814,11 +814,13 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
             issues.missing_env_vars.append(sudo_user_password_env)
 
     ssh_keys = _ensure_string_list(_get(config, ["defaults", "ssh_keys"], issues), "defaults.ssh_keys", issues)
-    bootstrap_dns_servers = _ensure_string_list(
+    bootstrap_dns_servers = _ensure_string_list_or_csv(
         _get(config, ["defaults", "bootstrap_dns_servers"], issues),
         "defaults.bootstrap_dns_servers",
         issues,
     )
+    if not bootstrap_dns_servers:
+        issues.errors.append("defaults.bootstrap_dns_servers must include at least one DNS server")
 
     disks_raw = _get(config, ["defaults", "disks"], issues)
     if not isinstance(disks_raw, dict):
@@ -2010,6 +2012,7 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
 
     available_public_endpoint_refs: Dict[str, str] = {}
     available_public_endpoint_hosts: Dict[str, str] = {}
+    available_public_endpoint_types: Dict[str, str] = {}
     for service in normalized_services:
         if not service.get("enabled"):
             continue
@@ -2026,6 +2029,7 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
             continue
         available_public_endpoint_refs[endpoint_ref] = endpoint_source
         available_public_endpoint_hosts[endpoint_ref] = public_fqdn
+        available_public_endpoint_types[endpoint_ref] = str(service.get("service_type", ""))
 
     for profile_name, profile_obj in normalized_proxy_access_profiles.items():
         allow_endpoints = profile_obj.get("allow_endpoints", [])
@@ -2036,6 +2040,35 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                 issues.errors.append(
                     f"proxy_access.profiles.{profile_name}.allow_endpoints references unknown endpoint {endpoint_ref}"
                 )
+
+    internal_policy_profile_names: Set[str] = set()
+    if isinstance(proxy_access_internal_profile, str):
+        internal_policy_profile_names.add(proxy_access_internal_profile)
+    for binding in normalized_proxy_access_bindings:
+        profile_name = binding.get("profile")
+        if isinstance(profile_name, str) and profile_name:
+            internal_policy_profile_names.add(profile_name)
+
+    for profile_name in sorted(internal_policy_profile_names):
+        profile_obj = normalized_proxy_access_profiles.get(profile_name, {})
+        for endpoint_ref in profile_obj.get("allow_endpoints", []):
+            if endpoint_ref == "*":
+                continue
+            endpoint_type = available_public_endpoint_types.get(endpoint_ref)
+            if endpoint_type and endpoint_type != "internal":
+                issues.errors.append(
+                    f"proxy_access profile '{profile_name}' is used for internal policy and cannot reference non-internal endpoint {endpoint_ref}"
+                )
+
+    dmz_profile_obj = normalized_proxy_access_profiles.get(proxy_access_dmz_profile or "", {})
+    for endpoint_ref in dmz_profile_obj.get("allow_endpoints", []):
+        if endpoint_ref == "*":
+            continue
+        endpoint_type = available_public_endpoint_types.get(endpoint_ref)
+        if endpoint_type and endpoint_type != "dmz":
+            issues.errors.append(
+                f"proxy_access.defaults.dmz_profile '{proxy_access_dmz_profile}' cannot reference non-dmz endpoint {endpoint_ref}"
+            )
 
     k8s_cluster_nodes = sorted(
         vm["name"] for vm in normalized_vms if "k8s_cluster" in vm["ansible_groups"]
@@ -2144,10 +2177,12 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                 winning_binding_rank = binding_rank
                 winning_binding_index = binding_index
 
+        # Bindings are internal-only. DMZ always uses the global defaults.dmz_profile.
         effective_internal_profile = winning_binding_profile or proxy_access_internal_profile
-        effective_dmz_profile = winning_binding_profile or proxy_access_dmz_profile
+        effective_dmz_profile = proxy_access_dmz_profile
         proxy_access_effective_vm_profile[vm_name] = {
             "binding_profile": winning_binding_profile,
+            "internal_binding_profile": winning_binding_profile,
             "internal_profile": effective_internal_profile,
             "dmz_profile": effective_dmz_profile,
         }
@@ -2162,17 +2197,24 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         if service.get("enabled") and isinstance(public_fqdn, str) and public_fqdn.strip():
             endpoint_ref = f"{service['service_name']}.{service['endpoint_name']}"
             service_type = service.get("service_type")
-            for vm in normalized_vms:
-                effective_profile_cfg = proxy_access_effective_vm_profile.get(vm["name"], {})
-                profile_name = (
-                    effective_profile_cfg.get("internal_profile")
-                    if service_type == "internal"
-                    else effective_profile_cfg.get("dmz_profile")
-                )
-                profile_obj = normalized_proxy_access_profiles.get(profile_name or "", {})
-                allow_endpoints = profile_obj.get("allow_endpoints", [])
-                if "*" in allow_endpoints or endpoint_ref in allow_endpoints:
-                    allowed_sources.add(f"{vm['ip']}/32")
+            if service_type == "internal":
+                for vm in normalized_vms:
+                    effective_profile_cfg = proxy_access_effective_vm_profile.get(vm["name"], {})
+                    profile_name = effective_profile_cfg.get("internal_profile")
+                    profile_obj = normalized_proxy_access_profiles.get(profile_name or "", {})
+                    allow_endpoints = profile_obj.get("allow_endpoints", [])
+                    if "*" in allow_endpoints or endpoint_ref in allow_endpoints:
+                        allowed_sources.add(f"{vm['ip']}/32")
+            elif service_type == "dmz":
+                dmz_profile_obj = normalized_proxy_access_profiles.get(proxy_access_dmz_profile or "", {})
+                dmz_allow_endpoints = dmz_profile_obj.get("allow_endpoints", [])
+                if "*" not in dmz_allow_endpoints:
+                    for vm in normalized_vms:
+                        if endpoint_ref in dmz_allow_endpoints:
+                            allowed_sources.add(f"{vm['ip']}/32")
+                    # DMZ global profile can intentionally deny by not listing endpoint refs.
+                    if endpoint_ref not in dmz_allow_endpoints:
+                        allowed_sources.add("127.255.255.255/32")
             if (
                 service_type == "internal"
                 and proxy_access_wireguard_always_allow
@@ -2182,12 +2224,15 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
             ):
                 allowed_sources.add(wireguard_source_cidr)
             ordered_sources = sorted(allowed_sources)
-            proxy_access_endpoint_source_cidrs[endpoint_ref] = ordered_sources
-            service["allowed_source_cidrs"] = ordered_sources
-            if service_type == "internal":
-                internal_ingress_allowed_source_cidrs_set.update(ordered_sources)
+            if ordered_sources:
+                proxy_access_endpoint_source_cidrs[endpoint_ref] = ordered_sources
+                service["allowed_source_cidrs"] = ordered_sources
+                if service_type == "internal":
+                    internal_ingress_allowed_source_cidrs_set.update(ordered_sources)
+            else:
+                service.pop("allowed_source_cidrs", None)
         else:
-            service["allowed_source_cidrs"] = []
+            service.pop("allowed_source_cidrs", None)
 
     internal_ingress_allowed_source_cidrs = sorted(internal_ingress_allowed_source_cidrs_set)
 

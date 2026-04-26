@@ -6,12 +6,12 @@ usage() {
 Usage: ./scripts/run-phase.sh <phase>
 
 Terraform phases:
-  router-vm | router-config | core-vms | segmented-vms | nexus-config
+  router-vm | router-config | core-vms | segmented-vms | nexus-config | terraform-init-all
 
 Ansible phases:
-  core-services | ansible-core
-  bootstrap-clients | ansible-clients
-  bootstrap-hosts | bootstrap-seed | ansible-bootstrap | ansible-seed | proxy-services
+  core-services
+  bootstrap-clients
+  bootstrap-hosts | bootstrap-seed | proxy-services
 
 Kubespray prep phases:
   prepare-kubespray-install
@@ -19,9 +19,6 @@ Kubespray prep phases:
 
 Utility:
   render
-
-Legacy aliases (still supported):
-  tf01 tf02 tf03 tf04 tf05 ansible-bootstrap ansible-seed ansible-core ansible-clients ansible-proxies
 USAGE
 }
 
@@ -32,6 +29,10 @@ fi
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 phase="$1"
+if [[ "${phase}" == "-h" || "${phase}" == "--help" ]]; then
+  usage
+  exit 0
+fi
 
 load_env_file() {
   if [[ -f "${repo_root}/.env" ]]; then
@@ -124,14 +125,91 @@ PY
   esac
 }
 
+# Dynamic terraform phase discovery is intentionally explicit in rules:
+# 1) Discover immediate terraform/* directories.
+# 2) Exclude terraform/modules (shared module library, not a root phase).
+# 3) Keep only directories that contain at least one top-level *.tf file.
+# 4) Sort by numeric prefix NN- first, then by directory name.
+# This keeps phase discovery automatic when new roots are added, while making
+# behavior predictable for future maintainers.
+list_terraform_phase_dirs() {
+  python3 - "${repo_root}" <<'PY'
+import os
+import re
+import sys
+
+repo_root = sys.argv[1]
+terraform_root = os.path.join(repo_root, "terraform")
+
+entries = []
+for name in os.listdir(terraform_root):
+    if name == "modules":
+        continue
+    full_path = os.path.join(terraform_root, name)
+    if not os.path.isdir(full_path):
+        continue
+    has_tf_files = any(
+        filename.endswith(".tf") and os.path.isfile(os.path.join(full_path, filename))
+        for filename in os.listdir(full_path)
+    )
+    if not has_tf_files:
+        continue
+    match = re.match(r"^(\d+)-", name)
+    if match:
+        sort_key = (0, int(match.group(1)), name)
+    else:
+        sort_key = (1, 10**9, name)
+    entries.append((sort_key, f"terraform/{name}"))
+
+for _, phase_dir in sorted(entries, key=lambda item: item[0]):
+    print(phase_dir)
+PY
+}
+
+terraform_phase_initialized() {
+  local tf_dir="$1"
+  local providers_dir="${tf_dir}/.terraform/providers"
+  local plugin_path=""
+
+  if [[ ! -d "${providers_dir}" ]]; then
+    return 1
+  fi
+
+  # Some phases can have downloaded providers but no local .terraform/terraform.tfstate
+  # (for example after local workspace cleanup patterns). Treat provider presence as
+  # initialized so offline runs do not force a fresh init against registry.terraform.io.
+  plugin_path="$(find "${providers_dir}" -type f -name 'terraform-provider-*' -print -quit 2>/dev/null || true)"
+  if [[ -z "${plugin_path}" ]]; then
+    return 1
+  fi
+  return 0
+}
+
 terraform_apply() {
   local phase_dir="$1"
   local var_file="$2"
   local tf_dir="${repo_root}/${phase_dir}"
 
   prepare_terraform_env "${phase_dir}"
-  terraform -chdir="${tf_dir}" init -input=false
+  if terraform_phase_initialized "${tf_dir}"; then
+    echo "Skipping terraform init for ${phase_dir} (already initialized)."
+  else
+    terraform -chdir="${tf_dir}" init -input=false
+  fi
+
   terraform -chdir="${tf_dir}" apply -input=true -var-file="${repo_root}/${var_file}"
+}
+
+terraform_init_all_phases() {
+  local phase_dir=""
+  while IFS= read -r phase_dir; do
+    if [[ -z "${phase_dir}" ]]; then
+      continue
+    fi
+    echo "Initializing ${phase_dir}"
+    prepare_terraform_env "${phase_dir}"
+    terraform -chdir="${repo_root}/${phase_dir}" init -input=false
+  done < <(list_terraform_phase_dirs)
 }
 
 write_router_config_artifacts() {
@@ -199,41 +277,45 @@ case "$phase" in
   render)
     python3 "${repo_root}/scripts/render-config.py"
     ;;
-  router-vm|tf01)
+  terraform-init-all)
+    ensure_generated
+    terraform_init_all_phases
+    ;;
+  router-vm)
     ensure_generated
     terraform_apply "terraform/01-router" "generated/terraform/01-router.auto.tfvars.json"
     ;;
-  router-config|tf02)
+  router-config)
     ensure_generated
     terraform_apply "terraform/02-router-config" "generated/terraform/02-router-config.auto.tfvars.json"
     write_router_config_artifacts "terraform/02-router-config"
     ;;
-  core-vms|tf03)
+  core-vms)
     ensure_generated
     terraform_apply "terraform/03-core-vms" "generated/terraform/03-core-vms.auto.tfvars.json"
     ;;
-  segmented-vms|tf04)
+  segmented-vms)
     ensure_generated
     terraform_apply "terraform/04-segmented-vms" "generated/terraform/04-segmented-vms.auto.tfvars.json"
     ;;
-  nexus-config|tf05)
+  nexus-config)
     ensure_generated
     confirm_nexus_activation
     terraform_apply "terraform/05-nexus-config" "generated/terraform/05-nexus-config.auto.tfvars.json"
     ;;
-  bootstrap-hosts|ansible-bootstrap|bootstrap-seed|ansible-seed)
+  bootstrap-hosts|bootstrap-seed)
     ensure_generated
     ansible_run "ansible/playbooks/01-bootstrap.yml"
     ;;
-  core-services|ansible-core)
+  core-services)
     ensure_generated
     ansible_run "ansible/playbooks/02-core-services.yml"
     ;;
-  bootstrap-clients|ansible-clients)
+  bootstrap-clients)
     ensure_generated
     ansible_run "ansible/playbooks/04-bootstrap-clients.yml"
     ;;
-  proxy-services|ansible-proxies)
+  proxy-services)
     ensure_generated
     ansible_run "ansible/playbooks/03-reverse-proxies.yml"
     ;;

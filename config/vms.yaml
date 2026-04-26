@@ -200,4 +200,17 @@ vms:
         cloudinit: vm-drives
       ansible_groups: [media, jelly_fin]
       description: Jellyfin for movies
-      services: []
+      services:
+        - name: jellyfin
+          enabled: true
+          type: dmz
+          endpoints:
+            - name: server
+              target_port: 8096
+              local_fqdn: movies.homelab.arpa
+              public_fqdn: movies.mumla.ir
+              params:
+                traefik:
+                  entry_points: [websecure]
+                  tls: true
+                  cert_resolver: letsencrypt

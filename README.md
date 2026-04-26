@@ -35,18 +35,19 @@ This repository provides a phased, idempotent homelab automation workflow built 
 4. Run `make key-generate` to write WireGuard key values into `.env` (it prompts before overwriting existing keys).
 5. Run `make validate`.
 6. Run `make render`.
-7. Run `make router-vm`.
-8. Perform manual router bootstrap checkpoint (discover DHCP IP if needed).
-9. Run `make router-config`.
-10. Run `make core-vms`.
-11. Run `make segmented-vms`.
-12. Run `make bootstrap-seed` (apply `common` + `docker` on core Linux hosts only).
-13. Run `make core-services` (deploy `bind9` + `nexus` service roles only).
-14. Run `make proxy-services` (apply `traefik` on reverse-proxy hosts and render Traefik routes for public endpoints defined in `config/vms.yaml`).
-15. Run `make nexus-config` (configure Nexus repositories through the rendered Nexus UI endpoint).
-16. Run `make bootstrap-clients` (switch non-core hosts to bind9+nexus mirrors).
-17. Optional: Run `make prepare-kubespray-install` (generate Kubespray install inventory under `generated/kubespray/install` from static vars + mapped endpoint overrides).
-18. Optional: Run `make prepare-kubespray-files` (generate Kubespray `files.list` and mirror files into configured Nexus raw hosted repo endpoint).
+7. Optional: Run `make terraform-init-all` (render + `terraform init` for all discovered Terraform phase roots).
+8. Run `make router-vm`.
+9. Perform manual router bootstrap checkpoint (discover DHCP IP if needed).
+10. Run `make router-config`.
+11. Run `make core-vms`.
+12. Run `make segmented-vms`.
+13. Run `make bootstrap-seed` (apply `common` + `docker` on core Linux hosts only).
+14. Run `make core-services` (deploy `bind9` + `nexus` service roles only).
+15. Run `make proxy-services` (apply `traefik` on reverse-proxy hosts and render Traefik routes for public endpoints defined in `config/vms.yaml`).
+16. Run `make nexus-config` (configure Nexus repositories through the rendered Nexus UI endpoint).
+17. Run `make bootstrap-clients` (switch non-core hosts to bind9+nexus mirrors).
+18. Optional: Run `make prepare-kubespray-install` (generate Kubespray install inventory under `generated/kubespray/install` from static vars + mapped endpoint overrides).
+19. Optional: Run `make prepare-kubespray-files` (generate Kubespray `files.list` and mirror files into configured Nexus raw hosted repo endpoint).
 
 Router bootstrap note:
 
@@ -69,9 +70,10 @@ Router bootstrap note:
 - `make setup` prepares local Ansible tooling in `.venv-ansible`.
 - `make validate` validates config inputs.
 - `make render` regenerates all `generated/` artifacts.
+- `make terraform-init-all` renders config and runs `terraform init` for all discovered Terraform phase roots under `terraform/`.
 - `make router-vm` runs Terraform phase 01.
 - `make router-config` runs Terraform phase 02.
-- `make core-vms` runs Terraform phase 03.
+- `make core-vms` runs Terraform phase 03 (core `reverse_proxy` VMs receive bind9 DNS via per-VM cloud-init override).
 - `make segmented-vms` runs Terraform phase 04.
 - `make bootstrap-seed` applies `common` + `docker` roles on core Linux hosts only.
 - `make core-services` deploys bind9+nexus service roles only.
@@ -82,7 +84,6 @@ Router bootstrap note:
 - `make ansible` runs service sequencing in strict order (`bootstrap-seed -> core-services -> proxy-services -> nexus-config -> bootstrap-clients`).
 - `make all` runs `validate + render`.
 - `make key-generate` generates and writes stable WireGuard server/client key pairs into `.env`.
-- Legacy aliases still work: `tf01..tf05`, `ansible-bootstrap`, `ansible-seed`, `ansible-core`, `ansible-clients`, `ansible-proxies`.
 
 ## Documentation Contract
 

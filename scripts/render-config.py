@@ -7,7 +7,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 from config_engine import ConfigValidationError, load_config_bundle, validate_and_normalize
 from simple_yaml import safe_dump
@@ -326,9 +326,17 @@ def main() -> int:
         "bind9_dns_server": bind9_ip,
     }
 
+    core_vms_with_dns_policy: List[Dict[str, Any]] = []
+    for vm in normalized["core_vms"]:
+        vm_entry: Dict[str, Any] = dict(vm)
+        if "reverse_proxy" in vm_entry.get("ansible_groups", []):
+            # Proxy core VMs must resolve local_fqdn backends through bind9.
+            vm_entry["dns_servers"] = [bind9_ip]
+        core_vms_with_dns_policy.append(vm_entry)
+
     core_vms_tfvars = {
         **vm_base,
-        "vms": normalized["core_vms"],
+        "vms": core_vms_with_dns_policy,
     }
 
     segmented_vms_tfvars = {

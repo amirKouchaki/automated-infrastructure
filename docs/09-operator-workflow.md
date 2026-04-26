@@ -52,12 +52,12 @@ WireGuard key generation:
 ## Phase Commands
 
 - Terraform:
+  - `make terraform-init-all` (optional preflight init across all Terraform phase roots)
   - `make router-vm` then manual checkpoint
   - `make router-config`
   - `make core-vms`
   - `make segmented-vms`
   - `make nexus-config` after `make bootstrap-seed`, `make core-services`, and `make proxy-services`
-  - granular: `make router-vm`, `make router-config`, `make core-vms`, `make segmented-vms`, `make nexus-config`
 - Ansible:
   - `make bootstrap-seed`
   - `make core-services`
@@ -68,13 +68,12 @@ WireGuard key generation:
 - Kubespray offline files:
   - `make prepare-kubespray-install`
   - `make prepare-kubespray-files`
-- Legacy aliases still available for transition: `tf01..tf05`, `ansible-bootstrap`, `ansible-seed`, `ansible-core`, `ansible-clients`, `ansible-proxies`
 
 ## Human-Readable Phase Names
 
 - `router-vm`: create RouterOS VM.
 - `router-config`: apply RouterOS baseline networking.
-- `core-vms`: create core Linux VMs (`is_core: true`).
+- `core-vms`: create core Linux VMs (`is_core: true`) and set core `reverse_proxy` VM DNS to bind9 via cloud-init override.
 - `segmented-vms`: create non-core Linux VMs (`is_core: false`).
 - `nexus-config`: configure Nexus apt/docker/raw repositories/connectors and enable Nexus anonymous mode.
 - `bootstrap-seed`: run `common` + `docker` on core Linux hosts only.
@@ -84,6 +83,15 @@ WireGuard key generation:
 - `prepare-kubespray-install`: generate Kubespray install inventory under `generated/kubespray/install` using Kubespray sample + static `config/kubespray_vars` + mapped endpoint overrides from `config/kubespray-config.yml`.
 - `prepare-kubespray-files`: script-backed flow that generates Kubespray `files.list` on the controller and mirrors missing URLs from `files.list` into the config-defined Nexus raw hosted repository endpoint.
 
+## Terraform Phase Discovery
+
+- Discovery happens in `/Users/amir/Work/devops/ai-homelab/scripts/run-phase.sh` (`list_terraform_phase_dirs`).
+- The script scans immediate children under `terraform/`.
+- `terraform/modules` is always excluded (module library, not a runnable phase root).
+- A directory is treated as a phase only if it contains at least one top-level `.tf` file.
+- Ordering is deterministic: numeric prefix first (for example `03-*` before `10-*`), then directory name.
+- To add a new Terraform phase, create `terraform/NN-name/` with `.tf` files; it is auto-included by `make terraform-init-all`.
+
 ## Notes
 
 - `scripts/run-phase.sh` auto-uses `.venv-ansible/bin/ansible-playbook` if available.
@@ -92,8 +100,10 @@ WireGuard key generation:
 - `generated/` is gitignored because render outputs can contain sensitive runtime data.
 - `router-config` exports generated admin client profile to `generated/wireguard/admin-vpn.conf`.
 - Admin WireGuard profile DNS is always set to `bind9` VM IP.
+- Proxy VM host DNS is not mutated by Ansible; it is set in phase `core-vms` cloud-init policy.
 - `nexus-config` prompts for first-run activation confirmation and prints the rendered Nexus login URL before apply.
 - Every Terraform phase runs `plan` first and prompts for explicit confirmation before `apply`.
+- Normal Terraform phase runs are init-light: if a phase is already initialized, `run-phase.sh` skips `terraform init` for that phase.
 - `prepare-kubespray-install` is idempotent and fully rebuilds `generated/kubespray/install` each run.
 - `prepare-kubespray-files` skips files that already exist in the Nexus raw repository.
 - After changing `config/proxy-access.yml`, re-run both:

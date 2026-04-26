@@ -31,23 +31,29 @@ Kubespray static vars source:
 
 Common environment-driven settings:
 - `DNS_ZONES` (comma-separated DNS zones, for example `mumla.ir,homelab.arpa`)
+- `BOOTSTRAP_DNS_SERVERS` (operator input for core VM cloud-init public DNS resolvers; consumed through `defaults.bootstrap_dns_servers`, for example `1.1.1.1,8.8.8.8`)
 - `NEXUS_APT_DISTRIBUTION` (APT distribution codename, for example `noble`)
+
+Core DNS policy:
+- During `make core-vms`, render injects per-VM DNS override for core hosts in `reverse_proxy` group so they use bind9 DNS.
+- Other core hosts keep `BOOTSTRAP_DNS_SERVERS`.
+- No Ansible playbook mutates host resolver DNS afterward.
 
 Proxy access model:
 
 - `proxy-access.yml` `proxy_access.defaults.internal_profile`: fallback profile for `internal` service endpoints.
-- `proxy-access.yml` `proxy_access.defaults.dmz_profile`: fallback profile for `dmz` service endpoints.
+- `proxy-access.yml` `proxy_access.defaults.dmz_profile`: global profile for all `dmz` service endpoints.
 - `proxy-access.yml` `proxy_access.defaults.wireguard_always_allow`: append WireGuard admin subnet to internal route allow-lists when enabled.
 - `proxy-access.yml` `proxy_access.profiles.<profile>.allow_endpoints`:
   - `[]` means deny-all.
-  - `["*"]` means allow-all.
+  - `["*"]` means full-access.
   - explicit endpoint refs use `<service>.<endpoint>` from enabled public endpoints in `vms.yaml`.
-- `proxy-access.yml` `proxy_access.bindings[]` maps a profile to subjects:
+- `proxy-access.yml` `proxy_access.bindings[]` maps a profile to subjects for internal endpoints only:
   - `match.vms` (VM names)
   - `match.groups` (ansible groups)
   - `match.vlans` (VLAN names)
 - Binding precedence:
-  - `vms` > `groups` > `vlans` > defaults.
+  - for internal endpoints: `vms` > `groups` > `vlans` > defaults.
   - same-precedence ties: last binding in file wins.
 
 Minimal effective `proxy-access.yml` starter:
@@ -56,13 +62,13 @@ Minimal effective `proxy-access.yml` starter:
 proxy_access:
   defaults:
     internal_profile: deny-all
-    dmz_profile: allow-all
+    dmz_profile: full-access
     wireguard_always_allow: true
 
   profiles:
     deny-all:
       allow_endpoints: []
-    allow-all:
+    full-access:
       allow_endpoints: ["*"]
     mirrors-only:
       allow_endpoints:
@@ -70,12 +76,12 @@ proxy_access:
         - nexus.docker
 
   bindings:
-    - profile: allow-all
+    - profile: full-access
       match:
         groups: [core]
     - profile: mirrors-only
       match:
-        vlans: [k8s]
+        vlans: [k8s, media, standalone-apps, storage]
 ```
 
 Nexus repository model:
@@ -155,7 +161,7 @@ Service model note:
   - Traefik routes are rendered only for endpoints with `public_fqdn`.
   - `local_fqdn` is backend-only and does not expose a route by itself.
 - Render flattens per-VM services into one generated list `services` in `generated/ansible/group_vars_all.yml`.
-- Render injects `allowed_source_cidrs` per public endpoint row in that generated `services` list.
+- Render injects `allowed_source_cidrs` only when an endpoint requires source filtering.
 - Render also generates `dns_records` and `bind9_zones` for Bind9.
 - Render generates policy debug/contract vars:
   - `proxy_access_effective_vm_profile`

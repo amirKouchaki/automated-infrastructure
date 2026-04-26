@@ -28,13 +28,18 @@ traefik_entrypoints:
   websecure:
     address: ":443"
 
+traefik_entrypoint_sanitize_path: false
+traefik_entrypoint_encode_query_semicolons: false
+
 traefik_acme_enabled: true
 traefik_certificates_resolver_name: letsencrypt
 traefik_acme_storage_file: acme.json
+traefik_acme_renew_before_days: 60
 traefik_acme_dns_challenge_provider: arvancloud
+# TODO: read from env later
 traefik_acme_dns_challenge_resolvers:
-  - "217.218.127.127:53"
-  - "217.218.155.155:53"
+  - "178.22.122.101:53"
+  - "185.51.200.1:53"
 
 traefik_arvancloud_api_key: !vault |
   $ANSIBLE_VAULT;1.2;AES256;traefik

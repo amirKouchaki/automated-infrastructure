@@ -37,7 +37,7 @@
   - non-`infra` VLANs -> bind9 (`TCP/UDP 53`)
   - policy-approved source CIDRs -> internal ingress (`TCP 443`)
   - internal ingress -> infra (Nexus endpoint TCP ports derived from `config/vms.yaml`, for example `8081`, `5001`)
-- Source CIDRs for internal ingress are rendered from `config/proxy-access.yml` policy bindings.
+- Source CIDRs for internal ingress are rendered from `config/proxy-access.yml` internal policy bindings.
 
 ## Admin VPN Topology
 
