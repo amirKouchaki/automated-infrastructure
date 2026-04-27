@@ -27,6 +27,7 @@
 - Traefik v3 entrypoint safety toggles:
   - `traefik_entrypoint_sanitize_path` (default `false`)
   - `traefik_entrypoint_encode_query_semicolons` (default `false`)
+  - `traefik_entrypoint_encoded_characters.*` (all default `false`, rendered under `entryPoints.<name>.http.encodedCharacters`)
 - Optional Traefik overrides via `services[].params.traefik` and/or `services[].endpoints[].params.traefik`:
   - `entry_points` (or `entrypoints`): list/string
   - `tls`: bool

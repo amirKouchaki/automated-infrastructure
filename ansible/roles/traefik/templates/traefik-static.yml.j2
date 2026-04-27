@@ -14,6 +14,10 @@ entryPoints:
     http:
       sanitizePath: {{ traefik_entrypoint_sanitize_path | bool | lower }}
       encodeQuerySemicolons: {{ traefik_entrypoint_encode_query_semicolons | bool | lower }}
+      encodedCharacters:
+{% for option_name, option_value in traefik_entrypoint_encoded_characters.items() %}
+        {{ option_name }}: {{ option_value | bool | lower }}
+{% endfor %}
 {% endfor %}
 
 providers:

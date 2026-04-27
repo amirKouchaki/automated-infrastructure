@@ -1,16 +1,30 @@
+# Dynamic override model:
+# group -> file -> variable -> value
+#
+# Supported value forms:
+# - endpoint:<service>.<endpoint> -> resolve from enabled public endpoint in config/vms.yaml
+# - literal value                 -> use as-is (env interpolation ${...} works here)
+#
+# Important:
+# - The same value rule applies for all mapped files.
+# - endpoint:* values render as https://<endpoint public_fqdn>.
+# - literal values are passed through unchanged.
+# - Base files are not rewritten; generated sidecars are written as:
+#     group_vars/<group>/99-generated-<file>.yml
+# TODO: later all config files should use endpoint: format
 kubespray_config:
   group_vars_overrides:
     all:
       offline.yml:
-        files_repo: nexus.kubespray-files
-        ubuntu_repo: nexus.apt
-        docker_image_repo: nexus.docker
-        quay_image_repo: nexus.quay
-        kube_image_repo: nexus.k8s
-        github_image_repo: nexus.ghcr
+        files_repo: endpoint:nexus.kubespray-files
+        ubuntu_repo: endpoint:nexus.apt
+        docker_image_repo: endpoint:nexus.docker
+        quay_image_repo: endpoint:nexus.quay
+        kube_image_repo: endpoint:nexus.k8s
+        github_image_repo: endpoint:nexus.ghcr
       containerd.yml:
         containerd_registries_mirrors:
-          docker.io: nexus.docker
-          quay.io: nexus.quay
-          registry.k8s.io: nexus.k8s
-          ghcr.io: nexus.ghcr
+          docker.io: endpoint:nexus.docker
+          quay.io: endpoint:nexus.quay
+          registry.k8s.io: endpoint:nexus.k8s
+          ghcr.io: endpoint:nexus.ghcr

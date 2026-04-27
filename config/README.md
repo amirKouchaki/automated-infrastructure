@@ -31,7 +31,7 @@ Kubespray static vars source:
 
 Common environment-driven settings:
 - `DNS_ZONES` (comma-separated DNS zones, for example `mumla.ir,homelab.arpa`)
-- `BOOTSTRAP_DNS_SERVERS` (operator input for core VM cloud-init public DNS resolvers; consumed through `defaults.bootstrap_dns_servers`, for example `1.1.1.1,8.8.8.8`)
+- `BOOTSTRAP_DNS_SERVERS` (optional operator override for core VM cloud-init public DNS resolvers; fallback is defined only in `defaults.bootstrap_dns_servers`)
 - `NEXUS_APT_DISTRIBUTION` (APT distribution codename, for example `noble`)
 
 Core DNS policy:
@@ -95,7 +95,7 @@ Kubespray offline files model:
 - `app.yaml` `kubespray.offline.submodule_path`: repository-relative path to Kubespray checkout.
 - `app.yaml` `kubespray.offline.files_list_relative_path`: path inside Kubespray checkout to `files.list`.
 - `app.yaml` `kubespray.offline.files_endpoint_name`: Nexus endpoint name from `vms.yaml` used for file uploads/downloads.
-- `app.yaml` `kubespray.offline.target_arch`: target artifact architecture used when generating `files.list` (default via env: `KUBESPRAY_OFFLINE_TARGET_ARCH=amd64`).
+- `app.yaml` `kubespray.offline.target_arch`: target artifact architecture used when generating `files.list` (currently fixed to `amd64`).
 - In `vms.yaml`, that endpoint must be an enabled Nexus endpoint with:
   - `public_fqdn`
   - `target_port`
@@ -104,11 +104,15 @@ Kubespray offline files model:
 
 Kubespray install prep mapping model:
 
-- `kubespray-config.yml` `kubespray_config.group_vars_overrides.<group>.<file>.<var> = <service>.<endpoint>`
+- `kubespray-config.yml` `kubespray_config.group_vars_overrides.<group>.<file>.<var> = <value>`
 - Supported groups: `all`, `k8s_cluster`.
 - Dynamic rules support:
-  - `offline.yml`: mapped endpoint values render as URL (`https://<public_fqdn>`).
-  - `containerd.yml`: use key `containerd_registries_mirrors` as map of `<registry-prefix> -> <service>.<endpoint>`; rendered value is Kubespray `containerd_registries_mirrors` list with `host=https://<public_fqdn>`, `capabilities=["pull","resolve"]`, `skip_verify=false`.
+  - Value forms:
+    - `endpoint:<service>.<endpoint>` -> resolve from enabled public endpoints in `vms.yaml`
+    - literal value -> used as-is (supports `${ENV_VAR:-fallback}` interpolation in config file)
+  - The same value rule applies to all supported files.
+  - `offline.yml`: endpoint values render as URL (`https://<public_fqdn>`), literal values pass through.
+  - `containerd.yml`: use key `containerd_registries_mirrors` as map of `<registry-prefix> -> <value>`; rendered value is Kubespray `containerd_registries_mirrors` list with `host=<resolved>`, `capabilities=["pull","resolve"]`, `skip_verify=false`.
 - All dynamic overrides are written as generated sidecar files `group_vars/<group>/99-generated-<file-stem>.yml`; base source files are not rewritten.
 - Dynamic override target files must exist in `config/kubespray_vars/<group>/`.
 

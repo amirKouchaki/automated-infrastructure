@@ -29,28 +29,31 @@ kubespray_config:
   group_vars_overrides:
     all:
       offline.yml:
-        files_repo: nexus.kubespray-files
-        ubuntu_repo: nexus.apt
-        docker_image_repo: nexus.docker
-        quay_image_repo: nexus.quay
-        kube_image_repo: nexus.k8s
-        github_image_repo: nexus.ghcr
+        files_repo: endpoint:nexus.kubespray-files
+        ubuntu_repo: endpoint:nexus.apt
+        docker_image_repo: endpoint:nexus.docker
+        quay_image_repo: endpoint:nexus.quay
+        kube_image_repo: endpoint:nexus.k8s
+        github_image_repo: endpoint:nexus.ghcr
       containerd.yml:
         containerd_registries_mirrors:
-          docker.io: nexus.docker
-          quay.io: nexus.quay
-          registry.k8s.io: nexus.k8s
-          ghcr.io: nexus.ghcr
+          docker.io: endpoint:nexus.docker
+          quay.io: endpoint:nexus.quay
+          registry.k8s.io: endpoint:nexus.k8s
+          ghcr.io: endpoint:nexus.ghcr
 ```
 
 Rules:
 
-- Endpoint refs are `<service>.<endpoint>`.
-- Endpoint must resolve to one enabled public endpoint.
+- Dynamic values can be either:
+  - `endpoint:<service>.<endpoint>` (resolved from enabled public endpoints)
+  - literal values (used as-is; env interpolation `${...}` works before validation)
+- Endpoint refs must resolve to one enabled public endpoint.
 - Target file must exist in `config/kubespray_vars/<group>/<file>`.
 - Supported groups: `all`, `k8s_cluster`.
-- `offline.yml` mapped values are rendered as URLs: `https://<public_fqdn>`.
-- `containerd.yml` maps `containerd_registries_mirrors` from registry-prefix keys to endpoint refs and renders Kubespray mirror entries with `host=https://<public_fqdn>`, `capabilities=["pull","resolve"]`, `skip_verify=false`.
+- The same value rule applies to all supported files.
+- `offline.yml` endpoint values are rendered as URLs: `https://<public_fqdn>`; literal values are preserved.
+- `containerd.yml` maps `containerd_registries_mirrors` from registry-prefix keys to either endpoint refs or literal values and renders Kubespray mirror entries with `host=<resolved>`, `capabilities=["pull","resolve"]`, `skip_verify=false`.
 - For every mapped file, generated output is written into sidecar file `group_vars/<group>/99-generated-<file-stem>.yml`; base files remain untouched.
 
 ## Command

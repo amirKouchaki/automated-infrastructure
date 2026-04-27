@@ -330,6 +330,27 @@ def _is_kebab_name(value: str) -> bool:
     return bool(re.match(r"^[a-z0-9]+(?:-[a-z0-9]+)*$", value))
 
 
+def _is_endpoint_ref(value: str) -> bool:
+    return bool(re.match(r"^[a-z0-9]+(?:-[a-z0-9]+)*\.[a-z0-9]+(?:-[a-z0-9]+)*$", value))
+
+
+def _normalize_kubespray_override_value(
+    value: str,
+    field_name: str,
+    issues: ValidationIssues,
+) -> str | None:
+    normalized_value = value.strip()
+    if normalized_value.lower().startswith("endpoint:"):
+        endpoint_ref = normalized_value.split(":", 1)[1].strip()
+        if not _is_endpoint_ref(endpoint_ref):
+            issues.errors.append(
+                f"{field_name} endpoint reference must be endpoint:<service>.<endpoint> (kebab-case)"
+            )
+            return None
+        return f"endpoint:{endpoint_ref}"
+    return normalized_value
+
+
 def _ensure_repo_relative_path(
     value: Any,
     field_name: str,
@@ -653,9 +674,6 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
 
     normalized_kubespray_group_vars_overrides: Dict[str, Dict[str, Dict[str, Any]]] = {}
     allowed_kubespray_group_var_names = {"all", "k8s_cluster"}
-    endpoint_ref_pattern = re.compile(
-        r"^[a-z0-9]+(?:-[a-z0-9]+)*\.[a-z0-9]+(?:-[a-z0-9]+)*$"
-    )
     for group_name_raw, group_files_obj in kubespray_group_vars_overrides_raw.items():
         if not isinstance(group_name_raw, str) or not group_name_raw.strip():
             issues.errors.append(
@@ -698,25 +716,27 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
 
             if filename == "offline.yml":
                 normalized_var_overrides: Dict[str, str] = {}
-                for var_name_raw, endpoint_ref_raw in file_overrides_obj.items():
+                for var_name_raw, override_value_raw in file_overrides_obj.items():
                     if not isinstance(var_name_raw, str) or not var_name_raw.strip():
                         issues.errors.append(f"{file_path} variable keys must be non-empty strings")
                         continue
                     var_name = var_name_raw.strip()
                     override_field_path = f"{file_path}.{var_name}"
-                    endpoint_ref = _ensure_non_empty_string(
-                        endpoint_ref_raw,
+                    override_value = _ensure_non_empty_string(
+                        override_value_raw,
                         override_field_path,
                         issues,
                     )
-                    if endpoint_ref is None:
+                    if override_value is None:
                         continue
-                    if not endpoint_ref_pattern.match(endpoint_ref):
-                        issues.errors.append(
-                            f"{override_field_path} must be endpoint ref in format <service>.<endpoint> (kebab-case)"
-                        )
+                    normalized_override_value = _normalize_kubespray_override_value(
+                        override_value,
+                        override_field_path,
+                        issues,
+                    )
+                    if normalized_override_value is None:
                         continue
-                    normalized_var_overrides[var_name] = endpoint_ref
+                    normalized_var_overrides[var_name] = normalized_override_value
                 if normalized_var_overrides:
                     normalized_file_overrides[filename] = normalized_var_overrides
                 continue
@@ -743,7 +763,7 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
 
                 normalized_mirror_map: Dict[str, str] = {}
                 seen_prefixes: Set[str] = set()
-                for prefix_raw, endpoint_ref_raw in mirrors_raw.items():
+                for prefix_raw, mirror_value_raw in mirrors_raw.items():
                     if not isinstance(prefix_raw, str) or not prefix_raw.strip():
                         issues.errors.append(
                             f"{file_path}.containerd_registries_mirrors keys must be non-empty strings"
@@ -759,19 +779,21 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                         continue
                     seen_prefixes.add(prefix)
                     override_field_path = f"{file_path}.containerd_registries_mirrors.{prefix}"
-                    endpoint_ref = _ensure_non_empty_string(
-                        endpoint_ref_raw,
+                    mirror_value = _ensure_non_empty_string(
+                        mirror_value_raw,
                         override_field_path,
                         issues,
                     )
-                    if endpoint_ref is None:
+                    if mirror_value is None:
                         continue
-                    if not endpoint_ref_pattern.match(endpoint_ref):
-                        issues.errors.append(
-                            f"{override_field_path} must be endpoint ref in format <service>.<endpoint> (kebab-case)"
-                        )
+                    normalized_mirror_value = _normalize_kubespray_override_value(
+                        mirror_value,
+                        override_field_path,
+                        issues,
+                    )
+                    if normalized_mirror_value is None:
                         continue
-                    normalized_mirror_map[prefix] = endpoint_ref
+                    normalized_mirror_map[prefix] = normalized_mirror_value
                 if normalized_mirror_map:
                     normalized_file_overrides[filename] = {
                         "containerd_registries_mirrors": normalized_mirror_map
@@ -2090,20 +2112,42 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
     if not k8s_worker_nodes:
         issues.errors.append("Kubespray install requires at least one VM in k8s_worker group")
 
+    def _resolve_kubespray_override_value(
+        raw_value: str,
+        field_name: str,
+    ) -> str | None:
+        value = raw_value.strip()
+        if value.lower().startswith("endpoint:"):
+            endpoint_ref = value.split(":", 1)[1].strip()
+            if not _is_endpoint_ref(endpoint_ref):
+                issues.errors.append(
+                    f"{field_name} endpoint reference must be endpoint:<service>.<endpoint> (kebab-case)"
+                )
+                return None
+            endpoint_host = available_public_endpoint_hosts.get(endpoint_ref)
+            if endpoint_host is None:
+                issues.errors.append(
+                    f"{field_name} references unknown or disabled endpoint {endpoint_ref}"
+                )
+                return None
+            return f"https://{endpoint_host}"
+        return value
+
     resolved_kubespray_group_vars_overrides: Dict[str, Dict[str, Dict[str, Any]]] = {}
     for group_name, file_overrides in normalized_kubespray_group_vars_overrides.items():
         resolved_file_overrides: Dict[str, Dict[str, Any]] = {}
         for filename, variable_overrides in file_overrides.items():
             if filename == "offline.yml":
                 resolved_vars: Dict[str, str] = {}
-                for var_name, endpoint_ref in variable_overrides.items():
-                    endpoint_host = available_public_endpoint_hosts.get(endpoint_ref)
-                    if endpoint_host is None:
-                        issues.errors.append(
-                            f"kubespray_config.group_vars_overrides.{group_name}.{filename}.{var_name} references unknown or disabled endpoint {endpoint_ref}"
-                        )
+                for var_name, override_value in variable_overrides.items():
+                    field_name = f"kubespray_config.group_vars_overrides.{group_name}.{filename}.{var_name}"
+                    resolved_value = _resolve_kubespray_override_value(
+                        override_value,
+                        field_name,
+                    )
+                    if resolved_value is None:
                         continue
-                    resolved_vars[var_name] = f"https://{endpoint_host}"
+                    resolved_vars[var_name] = resolved_value
                 if resolved_vars:
                     resolved_file_overrides[filename] = resolved_vars
                 continue
@@ -2117,19 +2161,22 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                     continue
                 rendered_mirrors: List[Dict[str, Any]] = []
                 for prefix in sorted(mirrors_map.keys()):
-                    endpoint_ref = mirrors_map[prefix]
-                    endpoint_host = available_public_endpoint_hosts.get(endpoint_ref)
-                    if endpoint_host is None:
-                        issues.errors.append(
-                            f"kubespray_config.group_vars_overrides.{group_name}.{filename}.containerd_registries_mirrors.{prefix} references unknown or disabled endpoint {endpoint_ref}"
-                        )
+                    field_name = (
+                        f"kubespray_config.group_vars_overrides.{group_name}.{filename}."
+                        f"containerd_registries_mirrors.{prefix}"
+                    )
+                    resolved_host = _resolve_kubespray_override_value(
+                        mirrors_map[prefix],
+                        field_name,
+                    )
+                    if resolved_host is None:
                         continue
                     rendered_mirrors.append(
                         {
                             "prefix": prefix,
                             "mirrors": [
                                 {
-                                    "host": f"https://{endpoint_host}",
+                                    "host": resolved_host,
                                     "capabilities": ["pull", "resolve"],
                                     "skip_verify": False,
                                 }

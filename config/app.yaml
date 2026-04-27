@@ -48,3 +48,4 @@ kubespray:
     submodule_path: kubernetes/kubespray
     files_list_relative_path: contrib/offline/temp/files.list
     files_endpoint_name: kubespray-files
+    target_arch: amd64

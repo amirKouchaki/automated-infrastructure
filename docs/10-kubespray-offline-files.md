@@ -25,7 +25,7 @@ Defined in `config/app.yaml`:
 - `kubespray.offline.submodule_path`
 - `kubespray.offline.files_list_relative_path`
 - `kubespray.offline.files_endpoint_name`
-- `kubespray.offline.target_arch` (for example `amd64`; sourced from `KUBESPRAY_OFFLINE_TARGET_ARCH`)
+- `kubespray.offline.target_arch` (currently fixed to `amd64`)
 
 Defined in `config/vms.yaml`:
 
