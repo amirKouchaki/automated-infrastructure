@@ -42,6 +42,11 @@ variable "external_vpn_interface_name" {
   default = "external-vpn"
 }
 
+variable "external_vpn_routing_enabled" {
+  type    = bool
+  default = true
+}
+
 variable "vpn_routing_table_name" {
   type    = string
   default = "external-vpn"

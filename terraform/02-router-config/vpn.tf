@@ -42,6 +42,7 @@ resource "routeros_ip_firewall_mangle" "prerouting_exclude_admin_vpn_source" {
   action           = "accept"
   src_address_list = local.admin_vpn_subnet_list_name
   place_before     = routeros_ip_firewall_mangle.prerouting_exclude_private.id
+  disabled         = !local.external_vpn_routing_enabled
   comment          = "Exclude admin-vpn sourced traffic from external-vpn policy"
 }
 
@@ -52,6 +53,7 @@ resource "routeros_ip_firewall_mangle" "prerouting_exclude_private" {
   in_interface_list = routeros_interface_list.internet_enabled_segments.name
   dst_address_list  = local.private_address_space_list_name
   place_before      = routeros_ip_firewall_mangle.prerouting_exclude_managed_vlans.id
+  disabled          = !local.external_vpn_routing_enabled
   comment           = "Exclude private destinations from external-vpn policy"
 }
 
@@ -62,6 +64,7 @@ resource "routeros_ip_firewall_mangle" "prerouting_exclude_managed_vlans" {
   in_interface_list = routeros_interface_list.internet_enabled_segments.name
   dst_address_list  = local.managed_vlan_subnets_list_name
   place_before      = routeros_ip_firewall_mangle.prerouting_exclude_iran.id
+  disabled          = !local.external_vpn_routing_enabled
   comment           = "Exclude managed VLAN destinations from external-vpn policy"
 }
 
@@ -72,6 +75,7 @@ resource "routeros_ip_firewall_mangle" "prerouting_exclude_iran" {
   in_interface_list = routeros_interface_list.internet_enabled_segments.name
   dst_address_list  = local.iran_address_list_name
   place_before      = routeros_ip_firewall_mangle.prerouting_mark_non_iran_external_vpn.id
+  disabled          = !local.external_vpn_routing_enabled
   comment           = "Exclude Iran destinations from external-vpn policy"
 }
 
@@ -82,6 +86,7 @@ resource "routeros_ip_firewall_mangle" "prerouting_mark_non_iran_external_vpn" {
   in_interface_list = routeros_interface_list.internet_enabled_segments.name
   new_routing_mark  = routeros_routing_table.external_vpn.name
   passthrough       = false
+  disabled          = !local.external_vpn_routing_enabled
   comment           = "Mark non-Iran egress for routing via external-vpn"
 
   depends_on = [

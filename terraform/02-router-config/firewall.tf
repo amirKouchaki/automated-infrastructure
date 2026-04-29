@@ -17,6 +17,7 @@ resource "routeros_ip_firewall_nat" "masquerade_external_vpn_egress" {
   action            = "masquerade"
   in_interface_list = routeros_interface_list.internet_enabled_segments.name
   out_interface     = routeros_interface_l2tp_client.external_vpn.name
+  disabled          = !local.external_vpn_routing_enabled
   comment           = "Masquerade approved segment egress out external-vpn"
 }
 
@@ -151,6 +152,7 @@ resource "routeros_ip_firewall_filter" "forward_enabled_segments_to_external_vpn
   action            = "accept"
   in_interface_list = routeros_interface_list.internet_enabled_segments.name
   out_interface     = routeros_interface_l2tp_client.external_vpn.name
+  disabled          = !local.external_vpn_routing_enabled
   comment           = "Allow approved segment egress to external-vpn"
 }
 

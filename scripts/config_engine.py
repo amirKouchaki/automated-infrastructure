@@ -998,6 +998,14 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
             issues.missing_env_vars.append(routeros_password_env)
 
     external_vpn_cfg = _get(config, ["routeros", "external_vpn"], issues) or {}
+    external_vpn_routing_enabled = _ensure_bool(
+        external_vpn_cfg.get("routing_enabled", True),
+        "routeros.external_vpn.routing_enabled",
+        issues,
+    )
+    if external_vpn_routing_enabled is None:
+        external_vpn_routing_enabled = True
+
     for field in [
         "interface_name",
         "routing_table",
@@ -1091,6 +1099,7 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                 issues.errors.append("routeros.initial_host_ip must be IPv4 when provided")
 
     routeros["initial_host_ip"] = initial_host_ip
+    external_vpn_cfg["routing_enabled"] = external_vpn_routing_enabled
     if external_vpn_interface_name:
         external_vpn_cfg["interface_name"] = external_vpn_interface_name
     if external_vpn_routing_table:

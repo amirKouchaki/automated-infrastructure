@@ -24,6 +24,7 @@
 - Internet access is enforced by VLAN-name allow-list: `networking.internet_enabled_vlans`.
 - RouterOS builds interface list `internet-enabled-segments` from that allow-list.
 - L2TP client interface `external-vpn` is used for selective policy routing.
+- `routeros.external_vpn.routing_enabled` controls whether traffic is actively steered to `external-vpn`; when false, the policy mangle rules, VPN egress NAT, and VPN egress forward allow remain managed but disabled in RouterOS.
 - Iran destination ranges are loaded from repository-local file (`routeros.external_vpn.iran_cidrs_file`, default `terraform/02-router-config/iran_ips.txt`) into RouterOS address-list.
 - Policy routing mark applies to non-Iran, non-private destinations (all protocols) when:
   - source is in internet-enabled VLAN interfaces

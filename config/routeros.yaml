@@ -18,6 +18,7 @@ routeros:
   password_env: null
   insecure: true
   external_vpn:
+    routing_enabled: ${ROUTEROS_EXTERNAL_VPN_ROUTING_ENABLED:-true}
     interface_name: external-vpn
     routing_table: external-vpn
     l2tp_server: "${L2TP_SERVER}"

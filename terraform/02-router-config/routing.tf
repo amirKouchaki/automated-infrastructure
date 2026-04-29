@@ -3,6 +3,7 @@ locals {
   managed_vlan_subnets_list_name  = "managed-vlan-subnets"
   private_address_space_list_name = "private-address-space"
   admin_vpn_subnet_list_name      = "admin-vpn-subnet"
+  external_vpn_routing_enabled    = var.external_vpn_routing_enabled
 
   # Prevent accidental policy-routing of local/private destinations.
   # Keep this to RFC1918 ranges only. Do not include 100.64.0.0/10 here,

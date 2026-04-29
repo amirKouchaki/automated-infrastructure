@@ -282,6 +282,7 @@ def main() -> int:
         "routeros_username": routeros["username"],
         "routeros_insecure": routeros["insecure"],
         "internet_enabled_vlans": networking["internet_enabled_vlans"],
+        "external_vpn_routing_enabled": routeros["external_vpn"]["routing_enabled"],
         "external_vpn_interface_name": routeros["external_vpn"]["interface_name"],
         "vpn_routing_table_name": routeros["external_vpn"]["routing_table"],
         "l2tp_server": routeros["external_vpn"]["l2tp_server"],

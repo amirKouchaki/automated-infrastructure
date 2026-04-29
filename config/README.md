@@ -127,6 +127,7 @@ RouterOS bootstrap note:
 - Normal steady-state operations use `routeros.static_host_ip`.
 - `routeros.provider_scheme` / `routeros.provider_port` control Terraform RouterOS REST transport.
 - `routeros.external_vpn.*` controls L2TP policy routing and Iran CIDR source file.
+- `routeros.external_vpn.routing_enabled` toggles policy routing, VPN egress NAT, and VPN egress forwarding for the external L2TP VPN.
 - `routeros.external_vpn.iran_cidrs_file` must be repository-relative (for example `terraform/02-router-config/iran_ips.txt`).
 - `routeros.admin_vpn.*` controls admin WireGuard access, peer keys, and generated client profile location.
 - `routeros.admin_vpn.forward_allow_any` toggles broad admin-vpn forwarding across managed networks.
