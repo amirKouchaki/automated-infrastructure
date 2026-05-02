@@ -1,0 +1,48 @@
+gitlab_base_path: /opt/gitlab
+
+gitlab_data_relative_path: ./_data
+gitlab_data_full_path: "{{ gitlab_base_path }}/_data"
+
+gitlab_image_tag: 18.11.0-ce.0
+gitlab_runner_image_tag: alpine-v18.11.0
+
+gitlab_container_name: gitlab
+gitlab_runner_container_name: gitlab-runner
+
+# Example value. The playbook overrides this from the rendered gitlab.ui public_fqdn.
+gitlab_external_domain: gitlab.example.com
+
+gitlab_admin_user_enabled: true
+gitlab_admin_username: gitops
+gitlab_admin_password: N7v-qR4z-L9p-T2mX
+gitlab_admin_email: gitops@gitlab.example.com
+gitlab_admin_name: GitOps Admin
+
+gitlab_terraform_token_enabled: true
+gitlab_terraform_token_name: terraform-gitlab-config
+gitlab_terraform_token_scopes:
+  - api
+  - read_user
+  - create_runner
+  - manage_runner
+gitlab_terraform_token_expires_in_days: 365
+
+gitlab_runner_name: gitlab-docker
+gitlab_runner_concurrent: 10
+gitlab_runner_check_interval: 0
+gitlab_runner_connection_max_age: 15m0s
+gitlab_runner_shutdown_timeout: 0
+gitlab_runner_session_timeout: 1800
+gitlab_runner_environment:
+  - FF_SCRIPT_SECTIONS=1
+
+gitlab_runner_docker_image: docker.arvancloud.ir/alpine:latest
+gitlab_runner_docker_helper_image: docker.arvancloud.ir/gitlab/gitlab-runner-helper:x86_64-v${CI_RUNNER_VERSION}
+gitlab_runner_docker_pull_policy:
+  - if-not-present
+gitlab_runner_docker_privileged: false
+gitlab_runner_docker_disable_cache: true
+gitlab_runner_docker_cache_dir: /var/runner-cache
+gitlab_runner_docker_volumes:
+  - /var/runner-cache:/var/runner-cache
+  - /var/run/docker.sock:/var/run/docker.sock

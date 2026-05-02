@@ -1,0 +1,420 @@
+---
+- name: Ensure GitLab base directory exists
+  ansible.builtin.file:
+    path: "{{ gitlab_base_path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Ensure GitLab data directories exist
+  ansible.builtin.file:
+    path: "{{ gitlab_data_full_path }}/{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - gitlab/configs
+    - gitlab/logs
+    - gitlab/data
+    - gitlab-runner/configs
+
+- name: Ensure GitLab Runner cache directory exists
+  ansible.builtin.file:
+    path: "{{ gitlab_runner_docker_cache_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Render GitLab compose file
+  ansible.builtin.template:
+    src: gitlab-compose.yml.j2
+    dest: "{{ gitlab_base_path }}/docker-compose.yml"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Deploy Docker Compose for GitLab
+  community.docker.docker_compose_v2:
+    project_src: "{{ gitlab_base_path }}"
+
+- name: Wait until GitLab container is running
+  community.docker.docker_container_info:
+    name: "{{ gitlab_container_name }}"
+  register: gitlab_container_info
+  retries: 60
+  delay: 10
+  until: >
+    gitlab_container_info.container is defined and
+    gitlab_container_info.container.State is defined and
+    gitlab_container_info.container.State.Running | default(false)
+
+- name: Wait until GitLab container is healthy
+  community.docker.docker_container_info:
+    name: "{{ gitlab_container_name }}"
+  register: gitlab_container_health_info
+  retries: 60
+  delay: 10
+  until: >
+    gitlab_container_health_info.container is defined and
+    gitlab_container_health_info.container.State is defined and
+    (
+      gitlab_container_health_info.container.State.Health is not defined or
+      gitlab_container_health_info.container.State.Health.Status | default('') == 'healthy'
+    )
+
+- name: Wait until GitLab Runner container is running
+  community.docker.docker_container_info:
+    name: "{{ gitlab_runner_container_name }}"
+  register: gitlab_runner_container_info
+  retries: 30
+  delay: 5
+  until: >
+    gitlab_runner_container_info.container is defined and
+    gitlab_runner_container_info.container.State is defined and
+    gitlab_runner_container_info.container.State.Running | default(false)
+
+- name: Wait until GitLab Rails is ready
+  community.docker.docker_container_exec:
+    container: "{{ gitlab_container_name }}"
+    command: >-
+      /bin/bash -lc 'gitlab-rails runner "exit(User.find_by_username(%q[root]) ? 0 : 1)"'
+  register: gitlab_rails_ready
+  changed_when: false
+  retries: 30
+  delay: 10
+  until: gitlab_rails_ready.rc | default(1) == 0
+
+- name: Validate GitLab admin user inputs
+  ansible.builtin.assert:
+    that:
+      - gitlab_admin_username | string | length > 0
+      - gitlab_admin_password | string | length > 0
+    fail_msg: >-
+      gitlab_admin_username and gitlab_admin_password are required when
+      gitlab_admin_user_enabled is true. Pass them from the rendered GitLab
+      config in the playbook.
+  when: gitlab_admin_user_enabled | bool
+  no_log: true
+
+- name: Set GitLab admin user effective email
+  ansible.builtin.set_fact:
+    gitlab_admin_effective_email: >-
+      {{
+        gitlab_admin_email
+        if (gitlab_admin_email | string | length > 0)
+        else gitlab_admin_username ~ '@' ~ gitlab_external_domain
+      }}
+  when: gitlab_admin_user_enabled | bool
+
+- name: Ensure GitLab admin user exists
+  community.docker.docker_container_exec:
+    container: "{{ gitlab_container_name }}"
+    argv:
+      - /bin/bash
+      - -lc
+      - cat >/tmp/ensure-admin-user.rb && gitlab-rails runner /tmp/ensure-admin-user.rb
+    stdin: "{{ lookup('ansible.builtin.file', role_path ~ '/files/ensure-admin-user.rb') }}"
+    stdin_add_newline: true
+    env:
+      GITLAB_ADMIN_USERNAME: "{{ gitlab_admin_username | string }}"
+      GITLAB_ADMIN_PASSWORD: "{{ gitlab_admin_password | string }}"
+      GITLAB_ADMIN_EMAIL: "{{ gitlab_admin_effective_email | string }}"
+      GITLAB_ADMIN_NAME: "{{ gitlab_admin_name | string }}"
+  register: gitlab_admin_user_result
+  changed_when: "'changed' in gitlab_admin_user_result.stdout"
+  when: gitlab_admin_user_enabled | bool
+
+- name: Ensure GitLab Terraform PAT exists
+  community.docker.docker_container_exec:
+    container: "{{ gitlab_container_name }}"
+    argv:
+      - /bin/bash
+      - -lc
+      - cat >/tmp/ensure-terraform-pat.rb && gitlab-rails runner /tmp/ensure-terraform-pat.rb
+    stdin: |
+      require "securerandom"
+
+      username = ENV.fetch("GITLAB_TERRAFORM_TOKEN_USERNAME")
+      token_name = ENV.fetch("GITLAB_TERRAFORM_TOKEN_NAME")
+      scopes = ENV.fetch("GITLAB_TERRAFORM_TOKEN_SCOPES").split(",").map(&:strip).reject(&:empty?)
+      expires_in_days = ENV.fetch("GITLAB_TERRAFORM_TOKEN_EXPIRES_IN_DAYS").to_i
+      expires_in_days = 365 if expires_in_days <= 0
+
+      user = User.find_by_username(username)
+      raise "GitLab user #{username.inspect} not found" unless user
+
+      user.personal_access_tokens.where(name: token_name, revoked: false).find_each(&:revoke!)
+
+      token_value = SecureRandom.alphanumeric(20)
+      token = user.personal_access_tokens.create!(
+        scopes: scopes,
+        name: token_name,
+        expires_at: expires_in_days.days.from_now.to_date
+      )
+      token.set_token(token_value)
+      token.save!
+
+      puts token_value
+    stdin_add_newline: true
+    env:
+      GITLAB_TERRAFORM_TOKEN_USERNAME: "{{ gitlab_admin_username | string }}"
+      GITLAB_TERRAFORM_TOKEN_NAME: "{{ gitlab_terraform_token_name | string }}"
+      GITLAB_TERRAFORM_TOKEN_SCOPES: "{{ gitlab_terraform_token_scopes | join(',') }}"
+      GITLAB_TERRAFORM_TOKEN_EXPIRES_IN_DAYS: "{{ gitlab_terraform_token_expires_in_days | string }}"
+  register: gitlab_terraform_token_result
+  changed_when: true
+  when:
+    - gitlab_admin_user_enabled | bool
+    - gitlab_terraform_token_enabled | bool
+  no_log: true
+
+- name: Check GitLab Runner config file
+  ansible.builtin.stat:
+    path: "{{ gitlab_data_full_path }}/gitlab-runner/configs/config.toml"
+  register: gitlab_runner_config_stat
+
+- name: Read existing GitLab Runner config
+  ansible.builtin.slurp:
+    path: "{{ gitlab_data_full_path }}/gitlab-runner/configs/config.toml"
+  register: gitlab_runner_existing_config_slurp
+  when: gitlab_runner_config_stat.stat.exists
+  no_log: true
+
+- name: Check existing GitLab Runner token in config
+  ansible.builtin.command:
+    argv:
+      - grep
+      - -Eq
+      - ^[[:space:]]*token[[:space:]]*=[[:space:]]*"[^"]+"
+      - "{{ gitlab_data_full_path }}/gitlab-runner/configs/config.toml"
+  register: gitlab_runner_existing_token_check
+  changed_when: false
+  failed_when: false
+  when: gitlab_runner_config_stat.stat.exists
+
+- name: Extract existing GitLab Runner token from config
+  ansible.builtin.command:
+    argv:
+      - awk
+      - -F"
+      - /^[[:space:]]*token[[:space:]]*=/{print $2; exit}
+      - "{{ gitlab_data_full_path }}/gitlab-runner/configs/config.toml"
+  register: gitlab_runner_existing_token_command
+  changed_when: false
+  when:
+    - gitlab_runner_existing_token_check is defined
+    - gitlab_runner_existing_token_check.rc | default(1) == 0
+  no_log: true
+
+- name: Extract existing GitLab Runner id from config
+  ansible.builtin.command:
+    argv:
+      - awk
+      - -F=
+      - /^[[:space:]]*id[[:space:]]*=/{gsub(/[[:space:]]/, "", $2); print $2; exit}
+      - "{{ gitlab_data_full_path }}/gitlab-runner/configs/config.toml"
+  register: gitlab_runner_existing_id_command
+  changed_when: false
+  when:
+    - gitlab_runner_existing_token_check is defined
+    - gitlab_runner_existing_token_check.rc | default(1) == 0
+
+- name: Extract existing GitLab Runner token timestamps from config
+  ansible.builtin.command:
+    argv:
+      - awk
+      - -F=
+      - /^[[:space:]]*token_obtained_at[[:space:]]*=/{gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); obtained=$2} /^[[:space:]]*token_expires_at[[:space:]]*=/{gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); expires=$2} END{print obtained "|" expires}
+      - "{{ gitlab_data_full_path }}/gitlab-runner/configs/config.toml"
+  register: gitlab_runner_existing_timestamp_command
+  changed_when: false
+  when:
+    - gitlab_runner_existing_token_check is defined
+    - gitlab_runner_existing_token_check.rc | default(1) == 0
+
+- name: Detect existing GitLab Runner registration
+  ansible.builtin.set_fact:
+    gitlab_runner_existing_config_text: >-
+      {{
+        ((gitlab_runner_existing_config_slurp | default({})).content | default('') | b64decode)
+        if gitlab_runner_config_stat.stat.exists else ''
+      }}
+  no_log: true
+
+- name: Extract existing GitLab Runner registration metadata
+  ansible.builtin.set_fact:
+    gitlab_runner_existing_config_token: >-
+      {{
+        gitlab_runner_existing_token_command.stdout
+        | default('', true)
+      }}
+    gitlab_runner_existing_runner_id: >-
+      {{
+        gitlab_runner_existing_id_command.stdout
+        | default('', true)
+      }}
+    gitlab_runner_existing_token_obtained_at: >-
+      {{
+        (gitlab_runner_existing_timestamp_command.stdout | default('|', true)).split('|')[0]
+        | default('0001-01-01T00:00:00Z', true)
+      }}
+    gitlab_runner_existing_token_expires_at: >-
+      {{
+        (gitlab_runner_existing_timestamp_command.stdout | default('|', true)).split('|')[1]
+        | default('0001-01-01T00:00:00Z', true)
+      }}
+  no_log: true
+
+- name: Validate existing GitLab Runner registration
+  ansible.builtin.set_fact:
+    gitlab_runner_has_registered_runner: "{{ gitlab_runner_existing_token_check is defined and gitlab_runner_existing_token_check.rc | default(1) == 0 }}"
+
+- name: Report GitLab Runner registration state
+  ansible.builtin.debug:
+    msg: >-
+      GitLab Runner config exists={{ gitlab_runner_config_stat.stat.exists | bool }},
+      has_registered_runner={{ gitlab_runner_has_registered_runner | bool }},
+      preserved_id={{ gitlab_runner_existing_runner_id | default('') | string | length > 0 }}
+
+- name: Bootstrap GitLab Runner registration
+  when: not (gitlab_runner_has_registered_runner | bool)
+  block:
+    - name: Create temporary GitLab Runner bootstrap PAT
+      community.docker.docker_container_exec:
+        container: "{{ gitlab_container_name }}"
+        command: >-
+          /bin/bash -lc 'gitlab-rails runner "user = User.find_by_username(%q[root]) || abort(%q[root user not found]); token_value = SecureRandom.alphanumeric(20); token = user.personal_access_tokens.create!(scopes: [%q[create_runner]], name: %q[ansible-runner-bootstrap], expires_at: 1.day.from_now); token.set_token(token_value); token.save!; puts token_value"'
+      register: gitlab_runner_bootstrap_pat
+      changed_when: true
+      no_log: true
+
+    - name: Create GitLab instance runner through API
+      community.docker.docker_container_exec:
+        container: "{{ gitlab_container_name }}"
+        command: >-
+          /bin/bash -lc 'curl --fail --silent --show-error
+          --request POST
+          --header "PRIVATE-TOKEN: {{ gitlab_runner_bootstrap_pat.stdout | trim }}"
+          --form "runner_type=instance_type"
+          --form "description={{ gitlab_runner_name }}"
+          --form "run_untagged=true"
+          --form "paused=false"
+          http://127.0.0.1/api/v4/user/runners'
+      register: gitlab_runner_create_response
+      changed_when: true
+      no_log: true
+
+    - name: Ensure GitLab Runner API returned an authentication token
+      ansible.builtin.assert:
+        that:
+          - (gitlab_runner_create_response.stdout | from_json).token is defined
+          - (gitlab_runner_create_response.stdout | from_json).token | string | length > 0
+        fail_msg: GitLab Runner creation did not return an authentication token.
+      no_log: true
+
+    - name: Remember created GitLab Runner metadata
+      ansible.builtin.set_fact:
+        gitlab_runner_created_id: "{{ (gitlab_runner_create_response.stdout | from_json).id | default('', true) }}"
+        gitlab_runner_created_token: "{{ (gitlab_runner_create_response.stdout | from_json).token }}"
+      no_log: true
+
+    - name: Register GitLab Runner
+      community.docker.docker_container_exec:
+        container: "{{ gitlab_runner_container_name }}"
+        command: >-
+          gitlab-runner register
+          --config /etc/gitlab-runner/config.toml
+          --non-interactive
+          --url http://gitlab
+          --token {{ gitlab_runner_created_token }}
+          --description {{ gitlab_runner_name }}
+          --executor docker
+          --docker-image {{ gitlab_runner_docker_image }}
+          --docker-helper-image {{ gitlab_runner_docker_helper_image }}
+          --docker-pull-policy {{ gitlab_runner_docker_pull_policy | first }}
+          --docker-privileged=false
+          --docker-tlsverify=false
+          --docker-disable-cache
+          --docker-cache-dir {{ gitlab_runner_docker_cache_dir }}
+          --docker-network-mode gitlab_default
+          --docker-volumes {{ gitlab_runner_docker_cache_dir }}:{{ gitlab_runner_docker_cache_dir }}
+          --docker-volumes /var/run/docker.sock:/var/run/docker.sock
+      register: gitlab_runner_register_result
+      changed_when: true
+      notify: Restart GitLab Runner
+  always:
+    - name: Delete newly created GitLab Runner after failed local registration
+      community.docker.docker_container_exec:
+        container: "{{ gitlab_container_name }}"
+        command: >-
+          /bin/bash -lc 'gitlab-rails runner "runner = Ci::Runner.find_by(id: {{ gitlab_runner_created_id }}); runner.destroy! if runner"'
+      when:
+        - gitlab_runner_register_result is not defined or gitlab_runner_register_result.rc | default(1) != 0
+        - gitlab_runner_created_id is defined
+        - gitlab_runner_created_id | int > 0
+      changed_when: true
+      failed_when: false
+      no_log: true
+
+    - name: Revoke temporary GitLab Runner bootstrap PAT
+      community.docker.docker_container_exec:
+        container: "{{ gitlab_container_name }}"
+        command: >-
+          /bin/bash -lc 'gitlab-rails runner "token = PersonalAccessToken.find_by_token(%q[{{ gitlab_runner_bootstrap_pat.stdout | default('') | trim }}]); token.revoke! if token && !token.revoked?"'
+      when:
+        - gitlab_runner_bootstrap_pat is defined
+        - gitlab_runner_bootstrap_pat.stdout | default('') | trim | length > 0
+      changed_when: true
+      failed_when: false
+      no_log: true
+
+- name: Select GitLab Runner token for rendered config
+  ansible.builtin.set_fact:
+    gitlab_runner_registered_token: >-
+      {{
+        gitlab_runner_existing_config_token
+        if (gitlab_runner_existing_config_token | string | length > 0)
+        else (gitlab_runner_created_token | default('', true))
+      }}
+    gitlab_runner_registered_id: >-
+      {{
+        gitlab_runner_existing_runner_id
+        if (gitlab_runner_existing_runner_id | string | length > 0)
+        else (gitlab_runner_created_id | default('', true))
+      }}
+    gitlab_runner_token_obtained_at: "{{ gitlab_runner_existing_token_obtained_at }}"
+    gitlab_runner_token_expires_at: "{{ gitlab_runner_existing_token_expires_at }}"
+  no_log: true
+
+- name: Ensure GitLab Runner token is available for rendered config
+  ansible.builtin.assert:
+    that:
+      - gitlab_runner_registered_token | string | length > 0
+    fail_msg: >-
+      GitLab Runner token is missing from the existing runner config after
+      automated runner creation. Re-run this role after checking the bootstrap
+      registration tasks above.
+
+- name: Render GitLab Runner config
+  ansible.builtin.template:
+    src: gitlab-runner-config.toml.j2
+    dest: "{{ gitlab_data_full_path }}/gitlab-runner/configs/config.toml"
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Restart GitLab Runner
+  no_log: true
+
+- name: Print GitLab Terraform token
+  ansible.builtin.debug:
+    msg:
+      - "GitLab Terraform PAT created for user '{{ gitlab_admin_username }}'."
+      - "Add this line to .env before running make gitlab-config:"
+      - "GITLAB_TERRAFORM_TOKEN={{ gitlab_terraform_token_result.stdout | trim }}"
+      - "WARNING: Rerunning this role rotates this PAT; update .env with the newest value."
+  when:
+    - gitlab_admin_user_enabled | bool
+    - gitlab_terraform_token_enabled | bool

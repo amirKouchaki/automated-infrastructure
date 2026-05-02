@@ -15,7 +15,7 @@
 11. Apply Terraform phase 03: `make core-vms`.
 12. Apply Terraform phase 04: `make segmented-vms`.
 13. Bootstrap core hosts (`common` + `docker` on core VMs only): `make bootstrap-seed`.
-14. Deploy core services (bind9+nexus): `make core-services`.
+14. Deploy core services (bind9+nexus+gitlab): `make core-services`.
 15. Deploy reverse proxies (Traefik role): `make proxy-services`.
 16. Configure Nexus repositories through rendered Nexus UI endpoint: `make nexus-config`.
 17. Bootstrap remaining non-core Linux hosts to use bind9+nexus mirrors: `make bootstrap-clients`.
@@ -63,6 +63,7 @@ Ansible targets:
 - Non-SSH infrastructure metadata (VMID/VLAN/core flags) is emitted to `generated/metadata.json`.
 - Per-VM service endpoint entries from `config/vms.yaml` are flattened into `generated/ansible/group_vars_all.yml` (`services`) and DNS materialized as `dns_records`/`bind9_zones`.
 - Nexus compose port mapping is role-owned and managed by Nexus role defaults/variables.
+- GitLab web/SSH port mapping is role-owned and GitLab external domain derives from `gitlab.ui`.
 - VM phase routing is automatic: `is_core: true` goes to `core-vms`, `is_core: false` goes to `segmented-vms`.
 - Use the descriptive Makefile targets (`make router-vm`, `make core-services`, etc.) as the primary execution interface.
 - Generated artifacts are gitignored and must be rebuilt, not committed.

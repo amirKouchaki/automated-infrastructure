@@ -6,7 +6,7 @@ usage() {
 Usage: ./scripts/run-phase.sh <phase>
 
 Terraform phases:
-  router-vm | router-config | core-vms | segmented-vms | nexus-config | terraform-init-all
+  router-vm | router-config | core-vms | segmented-vms | nexus-config | gitlab-config | terraform-init-all
 
 Ansible phases:
   core-services
@@ -46,6 +46,13 @@ load_env_file() {
 prepare_terraform_env() {
   local phase_dir="$1"
   load_env_file
+
+  if [[ "${phase_dir}" == "terraform/06-gitlab-config" ]]; then
+    : "${GITLAB_TERRAFORM_TOKEN:?Missing GITLAB_TERRAFORM_TOKEN in .env or shell env}"
+    export TF_VAR_gitlab_token="${GITLAB_TERRAFORM_TOKEN}"
+    return 0
+  fi
+
   : "${PROXMOX_API_TOKEN_ID:?Missing PROXMOX_API_TOKEN_ID in .env or shell env}"
   : "${PROXMOX_API_TOKEN_SECRET:?Missing PROXMOX_API_TOKEN_SECRET in .env or shell env}"
 
@@ -120,6 +127,20 @@ PY
       ;;
     *)
       echo "Aborting nexus-config. Complete Nexus first-run activation, then rerun this phase."
+      exit 1
+      ;;
+  esac
+}
+
+confirm_gitlab_terraform_token() {
+  load_env_file
+  local token_name="${GITLAB_TERRAFORM_TOKEN_NAME:-terraform-gitlab-config}"
+  read -r -p "Have you copied the GitLab PAT named ${token_name} from make core-services output into .env as GITLAB_TERRAFORM_TOKEN? [y/N]: " reply
+  case "${reply}" in
+    y|Y|yes|YES)
+      ;;
+    *)
+      echo "Aborting gitlab-config. Run make core-services, copy the printed GitLab Terraform PAT into .env, then rerun this phase."
       exit 1
       ;;
   esac
@@ -302,6 +323,11 @@ case "$phase" in
     ensure_generated
     confirm_nexus_activation
     terraform_apply "terraform/05-nexus-config" "generated/terraform/05-nexus-config.auto.tfvars.json"
+    ;;
+  gitlab-config)
+    ensure_generated
+    confirm_gitlab_terraform_token
+    terraform_apply "terraform/06-gitlab-config" "generated/terraform/06-gitlab-config.auto.tfvars.json"
     ;;
   bootstrap-hosts|bootstrap-seed)
     ensure_generated

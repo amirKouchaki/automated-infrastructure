@@ -4,7 +4,6 @@
 
 Define proxy route access declaratively by VM/group/VLAN, then compile that policy into:
 
-- RouterOS source filtering to internal ingress (`TCP 443`)
 - Traefik per-route `ipAllowList` middleware
 
 `config/vms.yaml` remains topology/source-of-truth for services/endpoints.  
@@ -115,13 +114,13 @@ proxy_access:
         groups: [core]
     - profile: mirrors-only
       match:
-        vlans: [k8s, media, standalone-apps, storage]
+        vlans: [k8s, media, storage]
 ```
 
 Outcome:
 
 - `core` hosts can access all internal routes.
-- `k8s/media/standalone-apps/storage` hosts can access only `apt` + `docker` routes.
+- `k8s/media/storage` hosts can access only `apt` + `docker` routes.
 - all other VMs follow defaults (`internal` deny-all).
 - DMZ routes follow global `dmz_profile` (`full-access` in this example).
 
@@ -133,16 +132,11 @@ Outcome:
   - `services[].allowed_source_cidrs` (present only when route filtering is required)
   - `proxy_access_effective_vm_profile`
   - `proxy_access_endpoint_source_cidrs`
-  - `internal_ingress_allowed_source_cidrs`
-- `generated/terraform/02-router-config.auto.tfvars.json`
-  - `internal_ingress_allowed_source_cidrs`
-  - `forward_allow_admin_vpn_any`
 
 ## RouterOS Interaction
 
-- Rule `forward_non_infra_to_internal_ingress_https` now requires source to be in address-list `internal-ingress-allowed-sources`.
-- Address list is generated from `internal_ingress_allowed_source_cidrs`.
-- Admin WireGuard broad forward rule is controlled by `routeros.admin_vpn.forward_allow_any`.
+- RouterOS currently allows broad managed inter-VLAN communication, so proxy route policy is enforced at Traefik only.
+- Admin WireGuard broad forward rule remains controlled by `routeros.admin_vpn.forward_allow_any`.
 
 ## Traefik Interaction
 
@@ -169,14 +163,10 @@ Two controls both apply:
 - Check generated `services[].allowed_source_cidrs` for that endpoint.
 - Verify your source IP/CIDR is present.
 
-2. Router drops before Traefik.
-- Check `internal_ingress_allowed_source_cidrs` contains your source.
-- Check RouterOS address list `internal-ingress-allowed-sources`.
-
-3. Validation error: unknown endpoint ref.
+2. Validation error: unknown endpoint ref.
 - Ensure the endpoint exists and is enabled with `public_fqdn` in `config/vms.yaml`.
 
-4. Unexpected profile choice.
+3. Unexpected profile choice.
 - Check binding precedence (`vms > groups > vlans`) and binding order (last wins at same precedence) for internal routes.
 
 ## Apply Order

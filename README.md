@@ -42,7 +42,7 @@ This repository provides a phased, idempotent homelab automation workflow built 
 11. Run `make core-vms`.
 12. Run `make segmented-vms`.
 13. Run `make bootstrap-seed` (apply `common` + `docker` on core Linux hosts only).
-14. Run `make core-services` (deploy `bind9` + `nexus` service roles only).
+14. Run `make core-services` (deploy `bind9` + `nexus` + `gitlab` service roles only).
 15. Run `make proxy-services` (apply `traefik` on reverse-proxy hosts and render Traefik routes for public endpoints defined in `config/vms.yaml`).
 16. Run `make nexus-config` (configure Nexus repositories through the rendered Nexus UI endpoint).
 17. Run `make bootstrap-clients` (switch non-core hosts to bind9+nexus mirrors).
@@ -76,7 +76,7 @@ Router bootstrap note:
 - `make core-vms` runs Terraform phase 03 (core `reverse_proxy` VMs receive bind9 DNS via per-VM cloud-init override).
 - `make segmented-vms` runs Terraform phase 04.
 - `make bootstrap-seed` applies `common` + `docker` roles on core Linux hosts only.
-- `make core-services` deploys bind9+nexus service roles only.
+- `make core-services` deploys bind9+nexus+gitlab service roles only.
 - `make bootstrap-clients` bootstraps non-core Linux hosts with bind9+nexus mirrors.
 - `make proxy-services` applies `traefik` role on reverse-proxy hosts.
 - `make prepare-kubespray-install` prepares Kubespray install inventory from `config/kubespray_vars` and `config/kubespray-config.yml`.

@@ -36,9 +36,17 @@
         paths: "{{ docker_offline_files_path }}"
         patterns: "*.deb,*.rpm"
       delegate_to: localhost
-      run_once: true
       become: false
       register: docker_offline_packages
+      tags:
+        - install
+        - offline
+
+    - name: Validate offline package files were found
+      ansible.builtin.assert:
+        that:
+          - (docker_offline_packages.files | default([])) | length > 0
+        fail_msg: "No Docker offline package files found under {{ docker_offline_files_path }}."
       tags:
         - install
         - offline
@@ -47,7 +55,7 @@
       ansible.builtin.set_fact:
         docker_offline_package_files: >-
           {{
-            docker_offline_packages.files | map(attribute='path') | map('regex_replace', '^' + role_path + '/', '') | list
+            docker_offline_packages.files | default([]) | map(attribute='path') | map('regex_replace', '^' + role_path + '/', '') | list
           }}
       tags:
         - install

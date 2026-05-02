@@ -3,3 +3,8 @@
   become: true
   roles:
     - role: traefik
+      vars:
+        # TODO: Build/pass a dedicated Traefik route contract here instead of handing
+        # rendered endpoint rows through. The traefik role should only receive
+        # traefik_routes and should not know about VM config shape or route origin.
+        traefik_routes: "{{ services | default([]) }}"

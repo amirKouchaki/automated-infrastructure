@@ -1,0 +1,31 @@
+services:
+  gitlab:
+    image: gitlab/gitlab-ce:{{ gitlab_image_tag }}
+    container_name: {{ gitlab_container_name }}
+    restart: unless-stopped
+    hostname: "{{ gitlab_external_domain }}"
+    shm_size: "256m"
+    environment:
+      GITLAB_OMNIBUS_CONFIG: |
+        external_url 'https://{{ gitlab_external_domain }}'
+        letsencrypt['enable'] = false
+        nginx['listen_port'] = 80
+        nginx['listen_https'] = false
+        gitlab_rails['gitlab_ssh_host'] = '{{ gitlab_external_domain }}'
+        gitlab_rails['gitlab_shell_ssh_port'] = 2222
+    ports:
+      - "8080:80"
+      - "2222:22"
+    volumes:
+      - "{{ gitlab_data_relative_path }}/gitlab/configs:/etc/gitlab"
+      - "{{ gitlab_data_relative_path }}/gitlab/logs:/var/log/gitlab"
+      - "{{ gitlab_data_relative_path }}/gitlab/data:/var/opt/gitlab"
+
+  gitlab-runner:
+    image: gitlab/gitlab-runner:{{ gitlab_runner_image_tag }}
+    container_name: {{ gitlab_runner_container_name }}
+    restart: unless-stopped
+    volumes:
+      - "/var/run/docker.sock:/var/run/docker.sock"
+      - "{{ gitlab_runner_docker_cache_dir }}:{{ gitlab_runner_docker_cache_dir }}"
+      - "{{ gitlab_data_relative_path }}/gitlab-runner/configs:/etc/gitlab-runner"

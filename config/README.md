@@ -81,7 +81,7 @@ proxy_access:
         groups: [core]
     - profile: mirrors-only
       match:
-        vlans: [k8s, media, standalone-apps, storage]
+        vlans: [k8s, media, storage]
 ```
 
 Nexus repository model:
@@ -171,5 +171,4 @@ Service model note:
 - Render generates policy debug/contract vars:
   - `proxy_access_effective_vm_profile`
   - `proxy_access_endpoint_source_cidrs`
-  - `internal_ingress_allowed_source_cidrs`
 - Bind9 zones come from `DNS_ZONES` env (through `config/app.yaml` `dns.zones`) and are passed via generated vars/playbook.

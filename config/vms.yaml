@@ -99,6 +99,33 @@ vms:
                   entry_points: [websecure]
                   tls: true
                   cert_resolver: letsencrypt
+    - name: gitlab
+      is_core: true
+      vmid_offset: 2
+      host_offset: 4
+      cpu: 4
+      memory: 8192
+      main_disk_size: 60
+      disk_profiles:
+        efi: vm-drives
+        main: hdd-tank
+        cloudinit: vm-drives
+      ansible_groups: [gitlab, scm, ci, core]
+      description: Local GitLab SCM and CI host
+      services:
+        - name: gitlab
+          enabled: true
+          type: dmz
+          endpoints:
+            - name: ui
+              target_port: 8080
+              local_fqdn: gitlab.homelab.arpa
+              public_fqdn: gitlab.mumla.ir
+              params:
+                traefik:
+                  entry_points: [websecure]
+                  tls: true
+                  cert_resolver: letsencrypt
   dmz:
     - name: dmz-rp-1
       is_core: true

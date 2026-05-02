@@ -19,7 +19,6 @@ REQUIRED_VLANS = [
     "infra",
     "media",
     "storage",
-    "standalone-apps",
     "internal-ingress",
 ]
 
@@ -431,6 +430,7 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         "kubespray_config",
         "runtime",
         "nexus",
+        "gitlab",
         "kubespray",
         "proxmox",
         "defaults",
@@ -597,6 +597,51 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         normalized_raw_hosted_repositories.append(repo_name)
     if not normalized_raw_hosted_repositories:
         issues.errors.append("nexus.raw_hosted_repositories must include at least one repository")
+
+    gitlab_cfg = _get(config, ["gitlab"], issues) or {}
+    if not isinstance(gitlab_cfg, dict):
+        issues.errors.append("gitlab must be an object")
+        gitlab_cfg = {}
+    gitlab_gitops_cfg = _get(config, ["gitlab", "gitops"], issues) or {}
+    if not isinstance(gitlab_gitops_cfg, dict):
+        issues.errors.append("gitlab.gitops must be an object")
+        gitlab_gitops_cfg = {}
+    gitlab_terraform_cfg = _get(config, ["gitlab", "terraform"], issues) or {}
+    if not isinstance(gitlab_terraform_cfg, dict):
+        issues.errors.append("gitlab.terraform must be an object")
+        gitlab_terraform_cfg = {}
+
+    gitlab_gitops_username = _ensure_non_empty_string(
+        gitlab_gitops_cfg.get("username"),
+        "gitlab.gitops.username",
+        issues,
+    )
+    if gitlab_gitops_username and not re.match(r"^[A-Za-z0-9_.-]+$", gitlab_gitops_username):
+        issues.errors.append(
+            "gitlab.gitops.username may contain only letters, numbers, underscores, dots, and hyphens"
+        )
+    gitlab_gitops_password = _ensure_non_empty_string(
+        gitlab_gitops_cfg.get("password"),
+        "gitlab.gitops.password",
+        issues,
+    )
+    gitlab_gitops_email = _ensure_non_empty_string(
+        gitlab_gitops_cfg.get("email"),
+        "gitlab.gitops.email",
+        issues,
+    )
+    if gitlab_gitops_email and "@" not in gitlab_gitops_email:
+        issues.errors.append("gitlab.gitops.email must look like an email address")
+    gitlab_gitops_name = _ensure_non_empty_string(
+        gitlab_gitops_cfg.get("name"),
+        "gitlab.gitops.name",
+        issues,
+    )
+    gitlab_terraform_token_name = _ensure_non_empty_string(
+        gitlab_terraform_cfg.get("token_name"),
+        "gitlab.terraform.token_name",
+        issues,
+    )
 
     kubespray_cfg = _get(config, ["kubespray"], issues) or {}
     if not isinstance(kubespray_cfg, dict):
@@ -2389,6 +2434,17 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
             },
             "raw_hosted_repositories": normalized_raw_hosted_repositories,
             "docker_proxies": normalized_docker_proxies,
+        },
+        "gitlab": {
+            "gitops": {
+                "username": gitlab_gitops_username,
+                "password": gitlab_gitops_password,
+                "email": gitlab_gitops_email,
+                "name": gitlab_gitops_name,
+            },
+            "terraform": {
+                "token_name": gitlab_terraform_token_name,
+            },
         },
         "kubespray": {
             "offline": {

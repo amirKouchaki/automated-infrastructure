@@ -43,6 +43,15 @@ nexus:
       index_type: REGISTRY
       remote_url: https://ghcr.mecan.ir
 
+gitlab:
+  gitops:
+    username: "${GITLAB_GITOPS_USERNAME:-gitops}"
+    password: "${GITLAB_GITOPS_PASSWORD:-N7v-qR4z-L9p-T2mX}"
+    email: "${GITLAB_GITOPS_EMAIL:-gitops@gitlab.mumla.ir}"
+    name: "${GITLAB_GITOPS_NAME:-GitOps Admin}"
+  terraform:
+    token_name: "${GITLAB_TERRAFORM_TOKEN_NAME:-terraform-gitlab-config}"
+
 kubespray:
   offline:
     submodule_path: kubernetes/kubespray

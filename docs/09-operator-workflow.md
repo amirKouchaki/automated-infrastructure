@@ -77,11 +77,19 @@ WireGuard key generation:
 - `segmented-vms`: create non-core Linux VMs (`is_core: false`).
 - `nexus-config`: configure Nexus apt/docker/raw repositories/connectors and enable Nexus anonymous mode.
 - `bootstrap-seed`: run `common` + `docker` on core Linux hosts only.
-- `core-services`: deploy core infra service roles for `bind9` + `nexus`.
+- `core-services`: deploy core infra service roles for `bind9` + `nexus` + `gitlab`.
 - `bootstrap-clients`: bootstrap non-core client hosts to use Nexus mirrors.
 - `proxy-services`: execute Traefik role on reverse-proxy hosts.
 - `prepare-kubespray-install`: generate Kubespray install inventory under `generated/kubespray/install` using Kubespray sample + static `config/kubespray_vars` + mapped endpoint overrides from `config/kubespray-config.yml`.
 - `prepare-kubespray-files`: script-backed flow that generates Kubespray `files.list` on the controller and mirrors missing URLs from `files.list` into the config-defined Nexus raw hosted repository endpoint.
+
+## GitOps Mirror Direction (Next Stage)
+
+- Keep GitHub as the normal human-pushed canonical repository.
+- Add a later local mirror job on the GitLab VM or another internal automation host.
+- The mirror job should fetch from GitHub when reachable and push mirror state into local GitLab.
+- Argo CD/Flux should read from local GitLab using `ssh://git@gitlab.mumla.ir:2222/...`.
+- Prefer local sync over GitLab CE pull mirroring and over GitHub Actions, so a GitHub outage only pauses new syncs while GitOps continues from the last mirrored state.
 
 ## Terraform Phase Discovery
 

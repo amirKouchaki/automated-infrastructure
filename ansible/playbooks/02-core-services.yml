@@ -30,3 +30,26 @@
           - published: "5004"
             target: "5004"
             protocol: tcp
+
+- name: Configure GitLab core service
+  hosts: gitlab
+  become: true
+  vars:
+    gitlab_ui_endpoint: >-
+      {{
+        services | default([])
+        | selectattr('service_name', 'equalto', 'gitlab')
+        | selectattr('endpoint_name', 'equalto', 'ui')
+        | selectattr('enabled', 'equalto', true)
+        | first
+      }}
+  roles:
+    - role: gitlab
+      vars:
+        gitlab_external_domain: "{{ gitlab_ui_endpoint.public_fqdn }}"
+        gitlab_admin_user_enabled: true
+        gitlab_admin_username: "{{ gitlab.gitops.username }}"
+        gitlab_admin_password: "{{ gitlab.gitops.password }}"
+        gitlab_admin_email: "{{ gitlab.gitops.email }}"
+        gitlab_admin_name: "{{ gitlab.gitops.name }}"
+        gitlab_terraform_token_name: "{{ gitlab.terraform.token_name }}"

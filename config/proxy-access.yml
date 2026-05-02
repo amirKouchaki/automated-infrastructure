@@ -37,5 +37,4 @@ proxy_access:
         vlans:
           - k8s
           - media
-          - standalone-apps
           - storage

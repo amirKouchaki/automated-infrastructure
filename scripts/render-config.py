@@ -109,6 +109,48 @@ def _resolve_nexus_url(normalized: Dict[str, Any]) -> str:
     )
 
 
+def _resolve_gitlab_base_url(normalized: Dict[str, Any]) -> str:
+    public_candidates = sorted(
+        {
+            service["public_fqdn"]
+            for service in normalized["services"]
+            if service.get("enabled")
+            and service.get("service_name") == "gitlab"
+            and service.get("endpoint_name") == "ui"
+            and isinstance(service.get("public_fqdn"), str)
+            and service.get("public_fqdn", "").strip()
+        }
+    )
+    if len(public_candidates) > 1:
+        raise ValueError(
+            f"Multiple enabled gitlab.ui public endpoints found: {', '.join(public_candidates)}"
+        )
+    if len(public_candidates) == 1:
+        return f"https://{public_candidates[0]}"
+
+    local_candidates = sorted(
+        {
+            service["local_fqdn"]
+            for service in normalized["services"]
+            if service.get("enabled")
+            and service.get("service_name") == "gitlab"
+            and service.get("endpoint_name") == "ui"
+            and isinstance(service.get("local_fqdn"), str)
+            and service.get("local_fqdn", "").strip()
+        }
+    )
+    if len(local_candidates) > 1:
+        raise ValueError(
+            f"Multiple enabled gitlab.ui local endpoints found: {', '.join(local_candidates)}"
+        )
+    if len(local_candidates) == 1:
+        return f"https://{local_candidates[0]}"
+
+    raise ValueError(
+        "Missing enabled gitlab.ui endpoint with a public_fqdn or local_fqdn; cannot derive gitlab_base_url."
+    )
+
+
 def build_inventory(normalized: Dict[str, Any]) -> Dict[str, Any]:
     hosts = normalized["vms"]
     ansible_user = normalized["defaults"]["sudo_user"]
@@ -174,13 +216,13 @@ def build_group_vars(normalized: Dict[str, Any]) -> Dict[str, Any]:
     output = {
         "data_dir_suffix": defaults["data_dir_suffix"],
         "services": normalized["services"],
+        "gitlab": normalized["gitlab"],
         "dns_records": normalized["dns_records"],
         "bind9_zones": normalized["bind9_zones"],
         "client_apt_mirror_uri": client_apt_mirror_uri,
         "client_docker_mirror_uri": client_docker_mirror_uri,
         "proxy_access_effective_vm_profile": normalized["proxy_access_effective_vm_profile"],
         "proxy_access_endpoint_source_cidrs": normalized["proxy_access_endpoint_source_cidrs"],
-        "internal_ingress_allowed_source_cidrs": normalized["internal_ingress_allowed_source_cidrs"],
     }
     if normalized.get("bind9_ip"):
         output["dns_server_ip"] = normalized["bind9_ip"]
@@ -257,23 +299,6 @@ def main() -> int:
         )
         return 1
 
-    nexus_vm_names = {
-        vm["name"]
-        for vm in normalized["vms"]
-        if "nexus" in vm["ansible_groups"]
-    }
-    nexus_infra_tcp_ports = sorted(
-        {
-            int(service["target_port"])
-            for service in normalized["services"]
-            if service.get("enabled")
-            and service.get("vm_name") in nexus_vm_names
-            and service.get("target_port") is not None
-        }
-    )
-    if not nexus_infra_tcp_ports:
-        nexus_infra_tcp_ports = [8081]
-
     router_config_tfvars = {
         "routeros_host": routeros["static_host_ip"],
         "routeros_initial_host": routeros["initial_host_ip"],
@@ -310,9 +335,6 @@ def main() -> int:
         "wan_static_cidr": routeros["wan_static_cidr"],
         "wan_gateway": routeros["wan_gateway"],
         "vlan_definitions": vlan_defs,
-        "nexus_infra_tcp_ports": nexus_infra_tcp_ports,
-        "internal_ingress_allowed_source_cidrs": normalized["internal_ingress_allowed_source_cidrs"],
-        "inter_vlan_allow_matrix": [],
     }
 
     vm_base = {
@@ -354,12 +376,16 @@ def main() -> int:
         "raw_hosted_repositories": nexus["raw_hosted_repositories"],
         "docker_proxies": nexus["docker_proxies"],
     }
+    gitlab_config_tfvars = {
+        "gitlab_base_url": _resolve_gitlab_base_url(normalized),
+    }
 
     write_json(repo_root / "generated/terraform/01-router.auto.tfvars.json", router_vm_tfvars)
     write_json(repo_root / "generated/terraform/02-router-config.auto.tfvars.json", router_config_tfvars)
     write_json(repo_root / "generated/terraform/03-core-vms.auto.tfvars.json", core_vms_tfvars)
     write_json(repo_root / "generated/terraform/04-segmented-vms.auto.tfvars.json", segmented_vms_tfvars)
     write_json(repo_root / "generated/terraform/05-nexus-config.auto.tfvars.json", nexus_config_tfvars)
+    write_json(repo_root / "generated/terraform/06-gitlab-config.auto.tfvars.json", gitlab_config_tfvars)
 
     inventory = build_inventory(normalized)
     write_yaml(repo_root / "generated/ansible/inventory.yml", inventory)

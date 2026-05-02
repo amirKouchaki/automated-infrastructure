@@ -15,8 +15,8 @@ Examples:
 ## Configuration
 
 - Default vault identity is configured in `ansible/ansible.cfg`:
-  - `vault_identity_list = nexus@ansible/vault/nexus.txt`
-- Keep `ansible/vault/nexus.txt` present for Nexus role decryption.
+  - `vault_identity_list = traefik@ansible/vault/traefik.txt,nexus@ansible/vault/nexus.txt`
+- Keep the referenced vault password files present for role decryption.
 - You can still override via environment/CLI (`ANSIBLE_VAULT_IDENTITY_LIST`, `--vault-id`, `--ask-vault-pass`).
 - Keep vault secret files out of git.
 

@@ -5,14 +5,11 @@
 - Accept established/related traffic
 - Drop invalid traffic
 - Allow internet egress only from `internet_enabled_vlans`
-- Allow inter-VLAN traffic only when explicitly present in `inter_vlan_allow_matrix`
-- Allow non-`infra` VLANs to reach bind9 on TCP/UDP 53
-- Allow only policy-approved source CIDRs to reach internal ingress on TCP 443
-- Allow internal ingress to infra Nexus backend ports derived from enabled Nexus service endpoints (for example `8081`, `5001`)
+- Allow all managed VLAN segments to communicate with each other
 - Allow WireGuard handshake on WAN for admin VPN
 - Allow admin-vpn ingress for router management
 - Optional admin-vpn managed-network forwarding (`routeros.admin_vpn.forward_allow_any`)
-- Default drop forward chain (enforces deny-by-default for non-allowed inter-VLAN and egress flows)
+- Default drop forward chain for anything outside the broad managed-VLAN, VPN, and egress allows
 - RouterOS rule comments are descriptive text without numeric/prefix tags.
 
 ## Policy Routing Baseline
@@ -32,10 +29,10 @@
 
 ## Deferred Matrix
 
-Final inter-VLAN allow/deny matrix is intentionally deferred and must be user-approved before implementation.
+Restrictive inter-VLAN policy is intentionally deferred.
 
 ## TODO (User Input Required)
 
-- Exact source VLAN -> destination VLAN/service allow-list
-- Inter-VLAN matrix entries should use VLAN names (for example `src_vlan_name: internal-ingress`)
-- Any exceptions for management, observability, backup, and service discovery
+- Later block broad inter-VLAN traffic by default.
+- Replace it with explicit source VLAN -> destination server/service allow rules.
+- Include required exceptions for DNS, reverse proxy backends, GitLab SSH, management, observability, backup, and service discovery.

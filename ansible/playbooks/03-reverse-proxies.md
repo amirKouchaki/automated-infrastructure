@@ -10,14 +10,14 @@
 
 ## Variables Required
 
-- `services` endpoint rows from `generated/ansible/group_vars_all.yml`
-- Optional overrides under `services[].params.traefik`
+- `traefik_routes` passed to the role by the playbook
+- Optional overrides under `traefik_routes[].params.traefik`
 
 ## What It Changes
 
 - Deploys Traefik compose stack on `reverse_proxy` hosts
 - Generates Traefik dynamic route files under `/opt/traefik/_data/dynamic/*.yml`
-- Renders one dynamic file per endpoint row
+- Renders one dynamic file per route row
 
 ## What It Does Not Change
 

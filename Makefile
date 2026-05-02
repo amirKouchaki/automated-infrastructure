@@ -15,9 +15,10 @@
 #  12) make core-services
 #  13) make proxy-services
 #  14) make nexus-config
-#  15) make bootstrap-clients
-#  16) make prepare-kubespray-install (optional)
-#  17) make prepare-kubespray-files (optional)
+#  15) make gitlab-config
+#  16) make bootstrap-clients
+#  17) make prepare-kubespray-install (optional)
+#  18) make prepare-kubespray-files (optional)
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
@@ -47,9 +48,10 @@ help:
 	@echo " 12) make core-services"
 	@echo " 13) make proxy-services"
 	@echo " 14) make nexus-config"
-	@echo " 15) make bootstrap-clients"
-	@echo " 16) make prepare-kubespray-install (optional)"
-	@echo " 17) make prepare-kubespray-files (optional)"
+	@echo " 15) make gitlab-config"
+	@echo " 16) make bootstrap-clients"
+	@echo " 17) make prepare-kubespray-install (optional)"
+	@echo " 18) make prepare-kubespray-files (optional)"
 	@echo ""
 	@echo "Setup:"
 	@echo "  setup                Create local venv + install Python deps + collections"
@@ -67,16 +69,17 @@ help:
 	@echo "  core-vms             Phase 03: create core Linux VMs (plan + confirmation prompt)"
 	@echo "  segmented-vms        Phase 04: create segmented Linux VMs (plan + confirmation prompt)"
 	@echo "  nexus-config         Phase 05: configure Nexus repos (plan + confirmation prompt)"
+	@echo "  gitlab-config        Phase 06: configure GitLab provider skeleton (plan + confirmation prompt)"
 	@echo "  terraform-init-all   Render + terraform init for all discovered phase roots under terraform/"
 	@echo "  manual-router-checkpoint  Print first-time router bootstrap reminder"
 	@echo ""
 	@echo "Ansible phase targets (human-readable):"
 	@echo "  bootstrap-seed       Apply common/docker roles on core Linux hosts only"
 	@echo "  bootstrap-hosts      Alias for bootstrap-seed"
-	@echo "  core-services        Apply bind9/nexus service roles (no common/docker)"
+	@echo "  core-services        Apply bind9/nexus/gitlab service roles (no common/docker)"
 	@echo "  proxy-services       Apply traefik role on reverse-proxy hosts (no common/docker)"
 	@echo "  bootstrap-clients    Apply bind9+nexus mirror bootstrap to non-core Linux hosts"
-	@echo "  ansible              Run service sequence (bootstrap-seed -> core-services -> proxy-services -> nexus-config -> clients)"
+	@echo "  ansible              Run service sequence (bootstrap-seed -> core-services -> proxy-services -> nexus-config -> gitlab-config -> clients)"
 	@echo ""
 	@echo "Kubespray offline targets:"
 	@echo "  prepare-kubespray-install Generate Kubespray install inventory under generated/kubespray/install"
@@ -149,6 +152,11 @@ segmented-vms:
 nexus-config:
 	./scripts/run-phase.sh nexus-config
 
+.PHONY: gitlab-config
+# Phase 06: configure GitLab through the Terraform provider.
+gitlab-config:
+	./scripts/run-phase.sh gitlab-config
+
 .PHONY: terraform-init-all
 # Render config and initialize all terraform phase roots discovered under terraform/.
 terraform-init-all:
@@ -187,7 +195,7 @@ bootstrap-seed:
 bootstrap-hosts: bootstrap-seed
 
 .PHONY: core-services
-# Deploy core services (bind9, nexus) without bootstrap roles.
+# Deploy core services (bind9, nexus, gitlab) without bootstrap roles.
 core-services:
 	./scripts/run-phase.sh core-services
 
@@ -213,6 +221,7 @@ ansible:
 	$(MAKE) core-services
 	$(MAKE) proxy-services
 	$(MAKE) nexus-config
+	$(MAKE) gitlab-config
 	$(MAKE) bootstrap-clients
 
 # -- Convenience ----------------------------------------------------------------

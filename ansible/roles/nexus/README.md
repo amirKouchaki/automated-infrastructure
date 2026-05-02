@@ -3,7 +3,7 @@
 ## Responsibilities
 
 - Deploy Nexus Repository Manager via Docker Compose v2.
-- Manage Nexus bind-mounted data/config layout under `/opt/nexus/_data`.
+- Manage Nexus bind-mounted data/config layout under the role base path.
 - Render Nexus compose configuration from role variables.
 - Manage compose port exposure through Nexus role variables.
 
@@ -15,7 +15,7 @@
 
 ## Inputs
 
-- `nexus_base_path` (default `/opt/nexus`)
+- `nexus_base_path`
 - `nexus_data_relative_path` (default `./_data`)
 - `nexus_image_tag`
 - `nexus_container_name`
@@ -31,11 +31,11 @@
 
 ## Outputs
 
-- `/opt/nexus/docker-compose.yml`
-- `/opt/nexus/_data/data`
-- `/opt/nexus/_data/configs/nexus.properties`
-- `/opt/nexus/_data/configs/nexus.secrets.json`
-- Running Nexus container via compose project at `/opt/nexus`
+- `<nexus_base_path>/docker-compose.yml`
+- `<nexus_base_path>/_data/data`
+- `<nexus_base_path>/_data/configs/nexus.properties`
+- `<nexus_base_path>/_data/configs/nexus.secrets.json`
+- Running Nexus container via compose project at `nexus_base_path`
 
 ## Idempotency Notes
 

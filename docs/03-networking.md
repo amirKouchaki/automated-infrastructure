@@ -16,7 +16,7 @@
 - `bridge-lan` itself enforces tagged-only ingress (`frame-types=admit-only-vlan-tagged`, ingress filtering enabled).
 - `LAN` bridge port is trunk/tagged-only (`frame-types=admit-only-vlan-tagged`, ingress filtering enabled).
 - Bridge VLAN table is populated per configured VLAN with tagged members: `bridge-lan` (CPU) and `LAN` (trunk).
-- RouterOS VLAN interface naming uses exact VLAN names (for example `internal-ingress`, `standalone-apps`).
+- RouterOS VLAN interface naming uses exact VLAN names (for example `internal-ingress`, `storage`).
 - Terraform RouterOS provider uses REST transport (`ROUTEROS_PROVIDER_SCHEME` + `ROUTEROS_PROVIDER_PORT`), not WinBox protocol.
 
 ## Internet Egress Policy Topology
@@ -34,11 +34,9 @@
 - Exclusion rules for private/managed/Iran destinations are scoped to `internet-enabled-segments` sources only to avoid matching unrelated private-destination transit traffic.
 - Private destination exclusion uses RFC1918 ranges only (`10/8`, `172.16/12`, `192.168/16`).
 - Marked traffic uses routing table `external-vpn`; other traffic follows main routing (WAN default route).
-- Forward allow exceptions supporting DNS + mirror access:
-  - non-`infra` VLANs -> bind9 (`TCP/UDP 53`)
-  - policy-approved source CIDRs -> internal ingress (`TCP 443`)
-  - internal ingress -> infra (Nexus endpoint TCP ports derived from `config/vms.yaml`, for example `8081`, `5001`)
-- Source CIDRs for internal ingress are rendered from `config/proxy-access.yml` internal policy bindings.
+- Forward allow exceptions supporting current simple firewall posture:
+  - all managed VLAN segments can communicate with each other
+- Later, broad inter-VLAN access should be replaced with explicit source VLAN -> destination server/service allow rules.
 
 ## Admin VPN Topology
 
@@ -56,8 +54,7 @@
 - `infra` tag `30` -> `192.168.30.0/24` gateway `192.168.30.1`
 - `media` tag `40` -> `192.168.40.0/24` gateway `192.168.40.1`
 - `storage` tag `50` -> `192.168.50.0/24` gateway `192.168.50.1`
-- `standalone-apps` tag `60` -> `192.168.60.0/24` gateway `192.168.60.1`
-- `internal-ingress` tag `70` -> `192.168.70.0/24` gateway `192.168.70.1`
+- `internal-ingress` tag `60` -> `192.168.60.0/24` gateway `192.168.60.1`
 
 ## Allocation Rules
 

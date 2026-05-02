@@ -4,11 +4,11 @@
 
 - Deploy Bind9 via Docker Compose v2.
 - Render zone files from DNS records passed by playbook.
-- Maintain bind-mounted data/config under `/opt/bind9/_data`.
+- Maintain bind-mounted data/config under the role base path.
 
 ## Does NOT Manage
 
-- Service ownership (`services` is passed in by playbook from VM declarations).
+- Service ownership and DNS source-of-truth.
 - Traefik routing rules and certificates.
 - Public DNS provider records.
 
@@ -22,8 +22,8 @@
 
 ## Outputs
 
-- `/opt/bind9/docker-compose.yml`
-- `/opt/bind9/_data/configs/zones/<zone>`
+- `<bind9_base_path>/docker-compose.yml`
+- `<bind9_base_path>/_data/configs/zones/<zone>`
 - Running Bind9 compose service
 
 ## Idempotency Notes
@@ -34,8 +34,6 @@
 
 ## Related Components
 
-- `config/vms.yaml`
-- `generated/ansible/group_vars_all.yml`
 - `ansible/playbooks/02-core-services.yml`
 - `docs/05-dns-design.md`
 

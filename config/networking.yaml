@@ -8,8 +8,7 @@ networking:
     infra: 30
     media: 40
     storage: 50
-    standalone-apps: 60
-    internal-ingress: 70
+    internal-ingress: 60
   subnet_rule: 192.168.<tag>.0/24
   gateway_rule: 192.168.<tag>.1
   # VLANs permitted to reach internet egress.
@@ -18,6 +17,5 @@ networking:
     - k8s
     - infra
     - media
-    - standalone-apps
     - storage
     - internal-ingress

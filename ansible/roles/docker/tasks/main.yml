@@ -15,7 +15,6 @@
   ansible.builtin.stat:
     path: "{{ role_path }}/offline_files/{{ docker_offline_os_version }}/{{ docker_version }}"
   delegate_to: localhost
-  run_once: true
   become: false
   register: docker_offline_files_check
 
