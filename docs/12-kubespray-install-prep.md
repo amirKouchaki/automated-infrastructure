@@ -29,32 +29,53 @@ kubespray_config:
   group_vars_overrides:
     all:
       offline.yml:
-        files_repo: endpoint:nexus.kubespray-files
-        ubuntu_repo: endpoint:nexus.apt
-        docker_image_repo: endpoint:nexus.docker
-        quay_image_repo: endpoint:nexus.quay
-        kube_image_repo: endpoint:nexus.k8s
-        github_image_repo: endpoint:nexus.ghcr
+        files_repo: "@{endpoint:nexus.kubespray-files.url}"
+        ubuntu_repo: "@{endpoint:nexus.apt.url}"
+        docker_image_repo: "@{endpoint:nexus.docker.host}"
+        quay_image_repo: "@{endpoint:nexus.quay.host}"
+        kube_image_repo: "@{endpoint:nexus.k8s.host}"
+        github_image_repo: "@{endpoint:nexus.ghcr.host}"
       containerd.yml:
         containerd_registries_mirrors:
-          docker.io: endpoint:nexus.docker
-          quay.io: endpoint:nexus.quay
-          registry.k8s.io: endpoint:nexus.k8s
-          ghcr.io: endpoint:nexus.ghcr
+          - prefix: docker.io
+            mirrors:
+              - host: "@{endpoint:nexus.docker.url}"
+                capabilities: ["pull", "resolve"]
+                skip_verify: false
+          - prefix: quay.io
+            mirrors:
+              - host: "@{endpoint:nexus.quay.url}"
+                capabilities: ["pull", "resolve"]
+                skip_verify: false
+          - prefix: registry.k8s.io
+            mirrors:
+              - host: "@{endpoint:nexus.k8s.url}"
+                capabilities: ["pull", "resolve"]
+                skip_verify: false
+          - prefix: ghcr.io
+            mirrors:
+              - host: "@{endpoint:nexus.ghcr.url}"
+                capabilities: ["pull", "resolve"]
+                skip_verify: false
+    k8s_cluster:
+      k8s-net-cilium.yml:
+        cilium_install_extra_flags: "--repository @{endpoint:nexus.kubespray-files.url:http}/helm.cilium.io/"
 ```
 
 Rules:
 
 - Dynamic values can be either:
-  - `endpoint:<service>.<endpoint>` (resolved from enabled public endpoints)
+  - `@{endpoint:<service>.<endpoint>.host}` (host only)
+  - `@{endpoint:<service>.<endpoint>.url}` (`https://` URL)
+  - `@{endpoint:<service>.<endpoint>.url:http}` (`http://` URL)
+  - legacy whole-value `endpoint:<service>.<endpoint>` or `full-endpoint:<service>.<endpoint>`
   - literal values (used as-is; env interpolation `${...}` works before validation)
 - Endpoint refs must resolve to one enabled public endpoint.
+- Override keys are interpreted as folders until the first key ending in `.yml` or `.yaml`, which is treated as the target file.
 - Target file must exist in `config/kubespray_vars/<group>/<file>`.
 - Supported groups: `all`, `k8s_cluster`.
-- The same value rule applies to all supported files.
-- `offline.yml` endpoint values are rendered as URLs: `https://<public_fqdn>`; literal values are preserved.
-- `containerd.yml` maps `containerd_registries_mirrors` from registry-prefix keys to either endpoint refs or literal values and renders Kubespray mirror entries with `host=<resolved>`, `capabilities=["pull","resolve"]`, `skip_verify=false`.
-- For every mapped file, generated output is written into sidecar file `group_vars/<group>/99-generated-<file-stem>.yml`; base files remain untouched.
+- `@{...}` tokens can be embedded inside larger strings; all non-token text is preserved.
+- For every mapped file, generated output is written into sidecar file `group_vars/<group>/<optional-folders>/99-generated-<file-stem>.yml`; base files remain untouched.
 
 ## Command
 
@@ -82,6 +103,7 @@ This command:
 Host vars include:
 
 - `ansible_host`
+- `ansible_user`
 - `ip`
 - `access_ip`
 - `etcd_member_name` (control-plane hosts only)

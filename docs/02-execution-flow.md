@@ -21,6 +21,8 @@
 17. Bootstrap remaining non-core Linux hosts to use bind9+nexus mirrors: `make bootstrap-clients`.
 18. Optional Kubespray install inventory preparation: `make prepare-kubespray-install`.
 19. Optional Kubespray offline file preparation and mirror sync: `make prepare-kubespray-files`.
+20. Optional Kubespray tooling setup: `make kubespray-venv`.
+21. Optional Kubernetes install: `make kubespray-install`.
 
 ## Phase Targets and Meaning
 
@@ -41,6 +43,8 @@ Ansible targets:
 - `make proxy-services`: runs `ansible/playbooks/03-reverse-proxies.yml` (`traefik` on `reverse_proxy`).
 - `make prepare-kubespray-install`: runs `scripts/prepare_kubespray_install.py` to generate `generated/kubespray/install` from Kubespray sample inventory + `config/kubespray_vars` + `config/kubespray-config.yml`.
 - `make prepare-kubespray-files`: runs `scripts/prepare_kubespray_files.py` to generate `files.list` and mirror missing files to Nexus raw repo via SSH on Nexus host.
+- `make kubespray-venv`: creates `.venv-kubespray` and installs the vendored Kubespray Python requirements.
+- `make kubespray-install`: regenerates the install inventory, then runs Kubespray `cluster.yml` with `generated/kubespray/install/hosts.yaml`.
 
 ## Notes
 

@@ -21,6 +21,7 @@ common_packages:
   - resolvconf
   - python3-docker
   - tree
+  - qemu-guest-agent
 
 common_passwordless_sudoers:
   - ubuntu

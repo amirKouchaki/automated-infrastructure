@@ -57,7 +57,10 @@ cilium_l2announcements: false
 # Only effective when monitor aggregation is set to "medium" or higher.
 # cilium_monitor_aggregation_flags: "all"
 # Kube Proxy Replacement mode (true/false)
-# cilium_kube_proxy_replacement: false
+cilium_kube_proxy_replacement: true
+
+# Avoid dnsProxy transparent-mode conflict with NodeLocalDNS when kube-proxy replacement is enabled.
+cilium_dns_proxy_enable_transparent_mode: false
 
 # If upgrading from Cilium < 1.5, you may want to override some of these options
 # to prevent service disruptions. See also:
@@ -149,20 +152,19 @@ cilium_l2announcements: false
 
 # Hubble
 ### Enable Hubble without install
-# cilium_enable_hubble: false
+cilium_enable_hubble: true
 ### Enable Hubble-ui
 ### Installed by default when hubble is enabled. To disable set to false
-# cilium_enable_hubble_ui: "{{ cilium_enable_hubble }}"
+cilium_enable_hubble_ui: true
 ### Enable Hubble Metrics
-# cilium_enable_hubble_metrics: false
+cilium_enable_hubble_metrics: true
 ### if cilium_enable_hubble_metrics: true
-# cilium_hubble_metrics: {}
-# - dns
-# - drop
-# - tcp
-# - flow
-# - icmp
-# - http
+cilium_hubble_metrics:
+  - dns
+  - drop
+  - tcp
+  - flow
+  - http
 ### Enable Hubble install
 # cilium_hubble_install: false
 ### Enable auto generate certs if cilium_hubble_install: true

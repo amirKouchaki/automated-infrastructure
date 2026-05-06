@@ -22,7 +22,6 @@
 # kubectl_download_url: "{{ files_repo }}/dl.k8s.io/release/v{{ kube_version }}/bin/linux/{{ image_arch }}/kubectl"
 # kubelet_download_url: "{{ files_repo }}/dl.k8s.io/release/v{{ kube_version }}/bin/linux/{{ image_arch }}/kubelet"
 
-
 ## Two options - Override entire repository or override only a single binary.
 
 ## [Optional] 1 - Override entire binary repository
@@ -30,6 +29,10 @@
 # dl_k8s_io_url: "https://my_dl_k8s_io_proxy"
 # storage_googleapis_url: "https://my_storage_googleapi_proxy"
 # get_helm_url: "https://my_helm_sh_proxy"
+dl_k8s_io_url: "{{ files_repo }}/dl.k8s.io"
+github_url: "{{ files_repo }}/github.com"
+get_helm_url: "{{ files_repo }}/get.helm.sh"
+storage_googleapis_url: "{{ files_repo }}/storage.googleapis.com"
 
 ## [Optional] 2 - Override a specific binary
 ## CNI Plugins
@@ -77,7 +80,6 @@
 # [Optional] runsc,containerd-shim-runsc: only if you set gvisor_enabled: true
 # gvisor_runsc_download_url: "{{ files_repo }}/storage.googleapis.com/gvisor/releases/release/{{ gvisor_version }}/{{ ansible_architecture }}/runsc"
 # gvisor_containerd_shim_runsc_download_url: "{{ files_repo }}/storage.googleapis.com/gvisor/releases/release/{{ gvisor_version }}/{{ ansible_architecture }}/containerd-shim-runsc-v1"
-
 
 ## CentOS/Redhat/AlmaLinux
 ### For EL8, baseos and appstream must be available,

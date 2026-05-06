@@ -375,6 +375,7 @@ def main() -> int:
         "apt_distribution": nexus["apt_proxy"]["distribution"],
         "raw_hosted_repositories": nexus["raw_hosted_repositories"],
         "docker_proxies": nexus["docker_proxies"],
+        "helm_proxies": nexus["helm_proxies"],
     }
     gitlab_config_tfvars = {
         "gitlab_base_url": _resolve_gitlab_base_url(normalized),

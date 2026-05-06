@@ -21,9 +21,9 @@
   - `type=internal` -> `internal-proxy-1`
   - `type=dmz` -> `dmz-rp-1`
 - Nexus-related public hostnames are split by function and derived from `config/vms.yaml` service endpoints (`public_fqdn`), not hardcoded in roles/render:
-  - example: `registry.mumla.ir` for Nexus UI
-  - example: `apt.mumla.ir` for APT proxy clients
-  - example: `docker.mumla.ir` for Docker mirror clients
+  - example: `registry.example.com` for Nexus UI
+  - example: `apt.example.com` for APT proxy clients
+  - example: `docker.example.com` for Docker mirror clients
 - Traefik-facing app domains should use DNS names instead of raw IPs.
 - No hardcoded service/FQDN records are embedded in the role; records come from config-driven services input.
 

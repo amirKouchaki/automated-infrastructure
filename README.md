@@ -48,6 +48,7 @@ This repository provides a phased, idempotent homelab automation workflow built 
 17. Run `make bootstrap-clients` (switch non-core hosts to bind9+nexus mirrors).
 18. Optional: Run `make prepare-kubespray-install` (generate Kubespray install inventory under `generated/kubespray/install` from static vars + mapped endpoint overrides).
 19. Optional: Run `make prepare-kubespray-files` (generate Kubespray `files.list` and mirror files into configured Nexus raw hosted repo endpoint).
+20. Optional: Run `make kubespray-venv` once, then `make kubespray-install` to install Kubernetes with Kubespray.
 
 Router bootstrap note:
 
@@ -81,6 +82,8 @@ Router bootstrap note:
 - `make proxy-services` applies `traefik` role on reverse-proxy hosts.
 - `make prepare-kubespray-install` prepares Kubespray install inventory from `config/kubespray_vars` and `config/kubespray-config.yml`.
 - `make prepare-kubespray-files` generates Kubespray offline `files.list` and mirrors files to the config-defined Nexus raw endpoint.
+- `make kubespray-venv` creates an isolated Kubespray Python environment from the vendored Kubespray requirements.
+- `make kubespray-install` regenerates the Kubespray install inventory and runs Kubespray `cluster.yml`.
 - `make ansible` runs service sequencing in strict order (`bootstrap-seed -> core-services -> proxy-services -> nexus-config -> bootstrap-clients`).
 - `make all` runs `validate + render`.
 - `make key-generate` generates and writes stable WireGuard server/client key pairs into `.env`.

@@ -5,6 +5,7 @@
 - Configure Nexus repositories used by homelab clients:
   - APT proxy (upstream Arvan Ubuntu mirror)
   - Multiple Docker proxy repositories (for example docker/quay/k8s/ghcr)
+  - Multiple Helm proxy repositories (for example Cilium)
   - Raw hosted repositories (for example Kubespray offline file mirror)
 - Configure anonymous access baseline for managed repositories:
   - enable Nexus anonymous access
@@ -18,7 +19,7 @@
 ## Inputs
 
 - Nexus endpoint and credentials (`nexus_url`, `nexus_username`, `nexus_password` or `nexus_password_file`)
-  - In this repository flow, `nexus_url` is rendered from Nexus UI endpoint hostname (for example `https://registry.mumla.ir`), not direct VM IP.
+  - In this repository flow, `nexus_url` is rendered from Nexus UI endpoint hostname (for example `https://registry.example.com`), not direct VM IP.
 - APT repository name/upstream/distribution
   - `distribution` is rendered from `NEXUS_APT_DISTRIBUTION` (via `config/app.yaml`), default `noble`.
 - Docker proxy list (`docker_proxies`) with:
@@ -28,6 +29,12 @@
   - `remote_url`
   - Docker repository naming pattern is `docker-proxy-<name>` (hyphen only).
   - These values are rendered from `config/app.yaml` (`nexus.*`) into generated tfvars.
+- Helm proxy list (`helm_proxies`) with:
+  - `name`
+  - `repository_name`
+  - `remote_url`
+  - Helm repository naming default is `helm-proxy-<name>`.
+  - The matching Nexus endpoint in `config/vms.yaml` must be `nexus.<name>` and route to `/repository/<repository_name>`.
 - Raw hosted repository list (`raw_hosted_repositories`) with kebab-case names.
   - These values are rendered from `config/app.yaml` (`nexus.raw_hosted_repositories`) into generated tfvars.
 
@@ -40,12 +47,14 @@
 - Phase status and repository naming outputs for downstream operator visibility:
   - APT proxy repository name
   - Docker proxy repository names/ports
+  - Helm proxy repository names
   - Raw hosted repository names
 
 ## Idempotency Notes
 
 - Repository resources are declarative and re-applying converges desired state.
 - Anonymous-mode enablement is declarative and re-applying converges desired state.
+- Repository names are Nexus resource identities in Terraform state. If a proxy or hosted repository name changes, update the matching Nexus endpoint in `config/vms.yaml` (`params.traefik.add_prefix`) in the same change; validation fails when Helm proxy repository names and endpoint prefixes drift.
 
 ## Anonymous Access Policy
 

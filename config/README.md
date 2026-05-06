@@ -30,7 +30,9 @@ Kubespray static vars source:
 - `config/kubespray_vars/k8s_cluster/`
 
 Common environment-driven settings:
-- `DNS_ZONES` (comma-separated DNS zones, for example `mumla.ir,homelab.arpa`)
+- `PUBLIC_DOMAIN` (base public domain, for example `example.com`)
+- `HELM_PUBLIC_DOMAIN` (base Helm public domain, for example `helm.example.com`)
+- `DNS_ZONES` (comma-separated DNS zones, for example `example.com,helm.example.com,homelab.arpa`)
 - `BOOTSTRAP_DNS_SERVERS` (optional operator override for core VM cloud-init public DNS resolvers; fallback is defined only in `defaults.bootstrap_dns_servers`)
 - `NEXUS_APT_DISTRIBUTION` (APT distribution codename, for example `noble`)
 
@@ -88,6 +90,10 @@ Nexus repository model:
 
 - `app.yaml` `nexus.apt_proxy`: managed APT proxy repository contract.
 - `app.yaml` `nexus.docker_proxies`: managed Docker proxy list contract.
+- `app.yaml` `nexus.helm_proxies`: managed Helm proxy list contract.
+  - `name` is the public endpoint ref suffix (`nexus.<name>`).
+  - `repository_name` defaults to `helm-proxy-<name>` when omitted.
+  - A matching enabled Nexus endpoint must use `params.traefik.add_prefix: /repository/<repository_name>`.
 - `app.yaml` `nexus.raw_hosted_repositories`: managed raw hosted repository names (kebab-case).
 
 Kubespray offline files model:
@@ -104,16 +110,19 @@ Kubespray offline files model:
 
 Kubespray install prep mapping model:
 
-- `kubespray-config.yml` `kubespray_config.group_vars_overrides.<group>.<file>.<var> = <value>`
+- `kubespray-config.yml` `kubespray_config.group_vars_overrides.<group>.<folder>...<file>.{vars} = <value>`
 - Supported groups: `all`, `k8s_cluster`.
 - Dynamic rules support:
   - Value forms:
-    - `endpoint:<service>.<endpoint>` -> resolve from enabled public endpoints in `vms.yaml`
+    - `@{endpoint:<service>.<endpoint>.host}` -> resolve public endpoint host only
+    - `@{endpoint:<service>.<endpoint>.url}` -> resolve as `https://<public_fqdn>`
+    - `@{endpoint:<service>.<endpoint>.url:http}` -> resolve as `http://<public_fqdn>`
+    - legacy whole-value `endpoint:<service>.<endpoint>` -> resolve public endpoint host only
+    - legacy whole-value `full-endpoint:<service>.<endpoint>` -> resolve as `https://<public_fqdn>`
     - literal value -> used as-is (supports `${ENV_VAR:-fallback}` interpolation in config file)
-  - The same value rule applies to all supported files.
-  - `offline.yml`: endpoint values render as URL (`https://<public_fqdn>`), literal values pass through.
-  - `containerd.yml`: use key `containerd_registries_mirrors` as map of `<registry-prefix> -> <value>`; rendered value is Kubespray `containerd_registries_mirrors` list with `host=<resolved>`, `capabilities=["pull","resolve"]`, `skip_verify=false`.
-- All dynamic overrides are written as generated sidecar files `group_vars/<group>/99-generated-<file-stem>.yml`; base source files are not rewritten.
+  - Folder keys are read until a key ending in `.yml` or `.yaml`; that key is treated as the target file.
+  - `@{...}` dynamic tokens can be embedded inside larger strings.
+- All dynamic overrides are written as generated sidecar files `group_vars/<group>/<optional-folders>/99-generated-<file-stem>.yml`; base source files are not rewritten.
 - Dynamic override target files must exist in `config/kubespray_vars/<group>/`.
 
 Scope note:

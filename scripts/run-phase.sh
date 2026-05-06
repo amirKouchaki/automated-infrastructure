@@ -17,6 +17,9 @@ Kubespray prep phases:
   prepare-kubespray-install
   prepare-kubespray-files
 
+Kubespray install phases:
+  kubespray-install
+
 Utility:
   render
 USAGE
@@ -294,6 +297,34 @@ ansible_run() {
     "${repo_root}/${playbook}"
 }
 
+kubespray_run() {
+  local ansible_playbook_bin="${KUBESPRAY_ANSIBLE_PLAYBOOK_BIN:-ansible-playbook}"
+  local kubespray_root="${repo_root}/kubernetes/kubespray"
+  local kubespray_inventory="${repo_root}/generated/kubespray/install/hosts.yaml"
+
+  load_env_file
+
+  if [[ -x "${repo_root}/.venv-kubespray/bin/ansible-playbook" ]]; then
+    ansible_playbook_bin="${repo_root}/.venv-kubespray/bin/ansible-playbook"
+  elif [[ -x "${repo_root}/.venv-ansible/bin/ansible-playbook" ]]; then
+    ansible_playbook_bin="${repo_root}/.venv-ansible/bin/ansible-playbook"
+  fi
+
+  export ANSIBLE_CONFIG="${kubespray_root}/ansible.cfg"
+  export ANSIBLE_LOCAL_TEMP="${repo_root}/.ansible/tmp"
+  mkdir -p "${ANSIBLE_LOCAL_TEMP}"
+  export ANSIBLE_SSH_CONTROL_PATH_DIR="${repo_root}/.ansible/cp"
+  mkdir -p "${ANSIBLE_SSH_CONTROL_PATH_DIR}"
+
+  (
+    cd "${kubespray_root}"
+    "${ansible_playbook_bin}" \
+      -i "${kubespray_inventory}" \
+      cluster.yml \
+      -b
+  )
+}
+
 case "$phase" in
   render)
     python3 "${repo_root}/scripts/render-config.py"
@@ -356,6 +387,13 @@ case "$phase" in
     python3 "${repo_root}/scripts/prepare_kubespray_files.py" \
       --config-dir config \
       --env-file .env
+    ;;
+  kubespray-install)
+    ensure_generated
+    python3 "${repo_root}/scripts/prepare_kubespray_install.py" \
+      --config-dir config \
+      --env-file .env
+    kubespray_run
     ;;
   *)
     usage

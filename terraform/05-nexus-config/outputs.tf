@@ -26,3 +26,10 @@ output "docker_proxy_http_ports" {
     "docker-proxy-${proxy.name}" => proxy.http_port
   }
 }
+
+output "helm_proxy_repository_names" {
+  value = [
+    for proxy in var.helm_proxies :
+    proxy.repository_name
+  ]
+}

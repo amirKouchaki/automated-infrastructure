@@ -34,6 +34,8 @@ REQUIRED_CONFIG_FILES = [
     "vms.yaml",
 ]
 
+ENDPOINT_TOKEN_PATTERN = re.compile(r"@\{([^{}]+)\}")
+
 
 @dataclass
 class ValidationIssues:
@@ -333,21 +335,132 @@ def _is_endpoint_ref(value: str) -> bool:
     return bool(re.match(r"^[a-z0-9]+(?:-[a-z0-9]+)*\.[a-z0-9]+(?:-[a-z0-9]+)*$", value))
 
 
+def _is_yaml_filename(value: str) -> bool:
+    return value.lower().endswith((".yml", ".yaml"))
+
+
+def _parse_endpoint_token(
+    token_body: str,
+    field_name: str,
+    issues: ValidationIssues,
+) -> Tuple[str, str, str | None] | None:
+    body = token_body.strip()
+    if not body.startswith("endpoint:"):
+        issues.errors.append(
+            f"{field_name} dynamic token '@{{{token_body}}}' must start with endpoint:"
+        )
+        return None
+
+    raw_target = body.split(":", 1)[1].strip()
+    scheme: str | None = None
+    if ":" in raw_target:
+        raw_target, scheme_raw = raw_target.rsplit(":", 1)
+        scheme = scheme_raw.strip().lower()
+        if scheme not in {"http", "https"}:
+            issues.errors.append(
+                f"{field_name} dynamic token '@{{{token_body}}}' scheme must be one of: http, https"
+            )
+            return None
+
+    if "." not in raw_target:
+        issues.errors.append(
+            f"{field_name} dynamic token '@{{{token_body}}}' must be endpoint:<service>.<endpoint>.<host|url>"
+        )
+        return None
+
+    endpoint_ref, selector = raw_target.rsplit(".", 1)
+    selector = selector.strip().lower()
+    if not _is_endpoint_ref(endpoint_ref):
+        issues.errors.append(
+            f"{field_name} dynamic token '@{{{token_body}}}' endpoint reference must be kebab-case <service>.<endpoint>"
+        )
+        return None
+    if selector not in {"host", "url"}:
+        issues.errors.append(
+            f"{field_name} dynamic token '@{{{token_body}}}' selector must be one of: host, url"
+        )
+        return None
+    if scheme is not None and selector != "url":
+        issues.errors.append(
+            f"{field_name} dynamic token '@{{{token_body}}}' can specify a scheme only for .url"
+        )
+        return None
+
+    return endpoint_ref, selector, scheme
+
+
+def _validate_endpoint_tokens(
+    value: str,
+    field_name: str,
+    issues: ValidationIssues,
+) -> bool:
+    matches = list(ENDPOINT_TOKEN_PATTERN.finditer(value))
+    if "@{" in value and len(matches) != value.count("@{"):
+        issues.errors.append(f"{field_name} contains an unterminated dynamic token")
+        return False
+
+    ok = True
+    for match in matches:
+        if _parse_endpoint_token(match.group(1), field_name, issues) is None:
+            ok = False
+    return ok
+
+
 def _normalize_kubespray_override_value(
     value: str,
     field_name: str,
     issues: ValidationIssues,
 ) -> str | None:
     normalized_value = value.strip()
-    if normalized_value.lower().startswith("endpoint:"):
+    lower_value = normalized_value.lower()
+    if not _validate_endpoint_tokens(normalized_value, field_name, issues):
+        return None
+    if lower_value.startswith("full-endpoint:") or lower_value.startswith("endpoint:"):
+        prefix = "full-endpoint" if lower_value.startswith("full-endpoint:") else "endpoint"
         endpoint_ref = normalized_value.split(":", 1)[1].strip()
         if not _is_endpoint_ref(endpoint_ref):
             issues.errors.append(
-                f"{field_name} endpoint reference must be endpoint:<service>.<endpoint> (kebab-case)"
+                f"{field_name} endpoint reference must be endpoint:<service>.<endpoint>, full-endpoint:<service>.<endpoint>, or an @{{endpoint:<service>.<endpoint>.<host|url>}} token"
             )
             return None
-        return f"endpoint:{endpoint_ref}"
+        return f"{prefix}:{endpoint_ref}"
     return normalized_value
+
+
+def _normalize_kubespray_override_node(
+    value: Any,
+    field_name: str,
+    issues: ValidationIssues,
+) -> Any:
+    if isinstance(value, str):
+        return _normalize_kubespray_override_value(value, field_name, issues)
+    if isinstance(value, list):
+        normalized_items: List[Any] = []
+        for idx, item in enumerate(value):
+            normalized_item = _normalize_kubespray_override_node(
+                item,
+                f"{field_name}[{idx}]",
+                issues,
+            )
+            if normalized_item is not None:
+                normalized_items.append(normalized_item)
+        return normalized_items
+    if isinstance(value, dict):
+        normalized_obj: Dict[str, Any] = {}
+        for raw_key, raw_item in value.items():
+            if not isinstance(raw_key, str) or not raw_key.strip():
+                issues.errors.append(f"{field_name} keys must be non-empty strings")
+                continue
+            key = raw_key.strip()
+            normalized_item = _normalize_kubespray_override_node(
+                raw_item,
+                f"{field_name}.{key}",
+                issues,
+            )
+            if normalized_item is not None:
+                normalized_obj[key] = normalized_item
+        return normalized_obj
+    return value
 
 
 def _ensure_repo_relative_path(
@@ -575,6 +688,63 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
     if not normalized_docker_proxies:
         issues.errors.append("nexus.docker_proxies must include at least one proxy")
 
+    helm_proxies_raw = _get(config, ["nexus", "helm_proxies"], issues)
+    if not isinstance(helm_proxies_raw, list):
+        issues.errors.append("nexus.helm_proxies must be a list")
+        helm_proxies_raw = []
+
+    normalized_helm_proxies: List[Dict[str, Any]] = []
+    seen_helm_proxy_names: Set[str] = set()
+    seen_helm_repository_names: Set[str] = set()
+    for proxy_index, proxy_obj in enumerate(helm_proxies_raw):
+        proxy_path = f"nexus.helm_proxies[{proxy_index}]"
+        if not isinstance(proxy_obj, dict):
+            issues.errors.append(f"{proxy_path} must be an object")
+            continue
+
+        proxy_name = _ensure_non_empty_string(proxy_obj.get("name"), f"{proxy_path}.name", issues)
+        proxy_remote_url = _ensure_non_empty_string(
+            proxy_obj.get("remote_url"), f"{proxy_path}.remote_url", issues
+        )
+        repository_name_raw = proxy_obj.get("repository_name")
+        repository_name = (
+            _ensure_non_empty_string(repository_name_raw, f"{proxy_path}.repository_name", issues)
+            if repository_name_raw is not None
+            else None
+        )
+
+        if proxy_name:
+            if not _is_kebab_name(proxy_name):
+                issues.errors.append(
+                    f"{proxy_path}.name must be kebab-case (lowercase letters, numbers, hyphens)"
+                )
+            if proxy_name in seen_helm_proxy_names:
+                issues.errors.append(f"{proxy_path}.name duplicates {proxy_name}")
+            seen_helm_proxy_names.add(proxy_name)
+            if repository_name is None:
+                repository_name = f"helm-proxy-{proxy_name}"
+
+        if proxy_remote_url and not re.match(r"^https?://", proxy_remote_url):
+            issues.errors.append(f"{proxy_path}.remote_url must start with http:// or https://")
+
+        if repository_name:
+            if not _is_kebab_name(repository_name):
+                issues.errors.append(
+                    f"{proxy_path}.repository_name must be kebab-case (lowercase letters, numbers, hyphens)"
+                )
+            if repository_name in seen_helm_repository_names:
+                issues.errors.append(f"{proxy_path}.repository_name duplicates {repository_name}")
+            seen_helm_repository_names.add(repository_name)
+
+        if proxy_name is not None and proxy_remote_url is not None and repository_name is not None:
+            normalized_helm_proxies.append(
+                {
+                    "name": proxy_name,
+                    "repository_name": repository_name,
+                    "remote_url": proxy_remote_url,
+                }
+            )
+
     raw_hosted_repositories_raw = _get(config, ["nexus", "raw_hosted_repositories"], issues)
     raw_hosted_repositories_list = _ensure_string_list(
         raw_hosted_repositories_raw,
@@ -717,7 +887,7 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         issues.errors.append("kubespray_config.group_vars_overrides must be an object")
         kubespray_group_vars_overrides_raw = {}
 
-    normalized_kubespray_group_vars_overrides: Dict[str, Dict[str, Dict[str, Any]]] = {}
+    normalized_kubespray_group_vars_overrides: Dict[str, Dict[str, Any]] = {}
     allowed_kubespray_group_var_names = {"all", "k8s_cluster"}
     for group_name_raw, group_files_obj in kubespray_group_vars_overrides_raw.items():
         if not isinstance(group_name_raw, str) or not group_name_raw.strip():
@@ -736,118 +906,54 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
             issues.errors.append(f"{group_path} must be an object")
             continue
 
-        normalized_file_overrides: Dict[str, Dict[str, Any]] = {}
-        for filename_raw, file_overrides_obj in group_files_obj.items():
-            if not isinstance(filename_raw, str) or not filename_raw.strip():
-                issues.errors.append(f"{group_path} file keys must be non-empty strings")
-                continue
-            filename = filename_raw.strip()
-            file_path = f"{group_path}.{filename}"
-            if "/" in filename or "\\" in filename:
-                issues.errors.append(f"{file_path} must be a filename, not a path")
-                continue
-            if not filename.endswith(".yml"):
-                issues.errors.append(f"{file_path} must use .yml extension")
-                continue
-            if not isinstance(file_overrides_obj, dict):
-                issues.errors.append(f"{file_path} must be an object")
-                continue
-            source_file_path = kubespray_group_vars_source_abs / group_name / filename
-            if not source_file_path.exists() or not source_file_path.is_file():
-                issues.errors.append(
-                    f"{file_path} targets missing source file: {source_file_path}"
-                )
-                continue
+        normalized_file_overrides: Dict[str, Any] = {}
 
-            if filename == "offline.yml":
-                normalized_var_overrides: Dict[str, str] = {}
-                for var_name_raw, override_value_raw in file_overrides_obj.items():
-                    if not isinstance(var_name_raw, str) or not var_name_raw.strip():
-                        issues.errors.append(f"{file_path} variable keys must be non-empty strings")
-                        continue
-                    var_name = var_name_raw.strip()
-                    override_field_path = f"{file_path}.{var_name}"
-                    override_value = _ensure_non_empty_string(
-                        override_value_raw,
-                        override_field_path,
-                        issues,
-                    )
-                    if override_value is None:
-                        continue
-                    normalized_override_value = _normalize_kubespray_override_value(
-                        override_value,
-                        override_field_path,
-                        issues,
-                    )
-                    if normalized_override_value is None:
-                        continue
-                    normalized_var_overrides[var_name] = normalized_override_value
-                if normalized_var_overrides:
-                    normalized_file_overrides[filename] = normalized_var_overrides
-                continue
-
-            if filename == "containerd.yml":
-                mirrors_raw = file_overrides_obj.get("containerd_registries_mirrors")
-                if mirrors_raw is None:
+        def _collect_kubespray_file_overrides(node: Dict[str, Any], path_parts: List[str]) -> None:
+            for entry_key_raw, entry_value in node.items():
+                if not isinstance(entry_key_raw, str) or not entry_key_raw.strip():
                     issues.errors.append(
-                        f"{file_path}.containerd_registries_mirrors must be provided"
+                        f"{group_path} entries must use non-empty string keys"
                     )
                     continue
-                if not isinstance(mirrors_raw, dict):
+                entry_key = entry_key_raw.strip()
+                if "/" in entry_key or "\\" in entry_key:
                     issues.errors.append(
-                        f"{file_path}.containerd_registries_mirrors must be an object"
+                        f"{group_path}.{'.'.join(path_parts + [entry_key])} keys must be plain names, not paths"
                     )
                     continue
-                unknown_containerd_keys = sorted(
-                    key for key in file_overrides_obj.keys() if key != "containerd_registries_mirrors"
-                )
-                if unknown_containerd_keys:
+
+                entry_path_parts = path_parts + [entry_key]
+                entry_path = f"{group_path}.{'.'.join(entry_path_parts)}"
+                if _is_yaml_filename(entry_key):
+                    if not isinstance(entry_value, dict):
+                        issues.errors.append(f"{entry_path} must be an object of variable overrides")
+                        continue
+                    source_file_path = kubespray_group_vars_source_abs / group_name / Path(
+                        *entry_path_parts
+                    )
+                    if not source_file_path.exists() or not source_file_path.is_file():
+                        issues.errors.append(
+                            f"{entry_path} targets missing source file: {source_file_path}"
+                        )
+                        continue
+                    normalized_node = _normalize_kubespray_override_node(
+                        entry_value,
+                        entry_path,
+                        issues,
+                    )
+                    if isinstance(normalized_node, dict) and normalized_node:
+                        relative_file = str(Path(*entry_path_parts))
+                        normalized_file_overrides[relative_file] = normalized_node
+                    continue
+
+                if not isinstance(entry_value, dict):
                     issues.errors.append(
-                        f"{file_path} contains unsupported keys: {', '.join(unknown_containerd_keys)}"
+                        f"{entry_path} must be an object; folders must contain nested entries"
                     )
+                    continue
+                _collect_kubespray_file_overrides(entry_value, entry_path_parts)
 
-                normalized_mirror_map: Dict[str, str] = {}
-                seen_prefixes: Set[str] = set()
-                for prefix_raw, mirror_value_raw in mirrors_raw.items():
-                    if not isinstance(prefix_raw, str) or not prefix_raw.strip():
-                        issues.errors.append(
-                            f"{file_path}.containerd_registries_mirrors keys must be non-empty strings"
-                        )
-                        continue
-                    prefix = prefix_raw.strip()
-                    if any(char.isspace() for char in prefix):
-                        issues.errors.append(
-                            f"{file_path}.containerd_registries_mirrors key '{prefix}' must not contain whitespace"
-                        )
-                        continue
-                    if prefix in seen_prefixes:
-                        continue
-                    seen_prefixes.add(prefix)
-                    override_field_path = f"{file_path}.containerd_registries_mirrors.{prefix}"
-                    mirror_value = _ensure_non_empty_string(
-                        mirror_value_raw,
-                        override_field_path,
-                        issues,
-                    )
-                    if mirror_value is None:
-                        continue
-                    normalized_mirror_value = _normalize_kubespray_override_value(
-                        mirror_value,
-                        override_field_path,
-                        issues,
-                    )
-                    if normalized_mirror_value is None:
-                        continue
-                    normalized_mirror_map[prefix] = normalized_mirror_value
-                if normalized_mirror_map:
-                    normalized_file_overrides[filename] = {
-                        "containerd_registries_mirrors": normalized_mirror_map
-                    }
-                continue
-
-            issues.errors.append(
-                f"{file_path} is unsupported; only offline.yml and containerd.yml are supported"
-            )
+        _collect_kubespray_file_overrides(group_files_obj, [])
 
         if normalized_file_overrides:
             normalized_kubespray_group_vars_overrides[group_name] = normalized_file_overrides
@@ -2107,6 +2213,47 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         available_public_endpoint_hosts[endpoint_ref] = public_fqdn
         available_public_endpoint_types[endpoint_ref] = str(service.get("service_type", ""))
 
+    for helm_proxy in normalized_helm_proxies:
+        proxy_name = helm_proxy["name"]
+        repository_name = helm_proxy["repository_name"]
+        endpoint_ref = f"nexus.{proxy_name}"
+        endpoint_candidates = [
+            service
+            for service in normalized_services
+            if service["service_name"] == "nexus"
+            and service["endpoint_name"] == proxy_name
+            and service["enabled"]
+        ]
+        if not endpoint_candidates:
+            issues.errors.append(
+                f"nexus.helm_proxies entry '{proxy_name}' must have a matching enabled nexus.{proxy_name} endpoint"
+            )
+            continue
+        if len(endpoint_candidates) > 1:
+            issues.errors.append(
+                f"nexus.helm_proxies entry '{proxy_name}' resolves to multiple enabled nexus.{proxy_name} endpoints"
+            )
+            continue
+        if endpoint_ref not in available_public_endpoint_refs:
+            issues.errors.append(
+                f"nexus.helm_proxies entry '{proxy_name}' matching endpoint must define public_fqdn"
+            )
+            continue
+
+        helm_endpoint = endpoint_candidates[0]
+        traefik_cfg = {}
+        params_obj = helm_endpoint.get("params", {})
+        if isinstance(params_obj, dict):
+            traefik_value = params_obj.get("traefik", {})
+            if isinstance(traefik_value, dict):
+                traefik_cfg = traefik_value
+        expected_add_prefix = f"/repository/{repository_name}"
+        add_prefix_value = traefik_cfg.get("add_prefix")
+        if not isinstance(add_prefix_value, str) or add_prefix_value.strip() != expected_add_prefix:
+            issues.errors.append(
+                f"nexus.helm_proxies entry '{proxy_name}' endpoint add_prefix must be {expected_add_prefix}"
+            )
+
     for profile_name, profile_obj in normalized_proxy_access_profiles.items():
         allow_endpoints = profile_obj.get("allow_endpoints", [])
         for endpoint_ref in allow_endpoints:
@@ -2171,11 +2318,40 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         field_name: str,
     ) -> str | None:
         value = raw_value.strip()
-        if value.lower().startswith("endpoint:"):
+        lower_value = value.lower()
+        if "@{" in value:
+            token_ok = True
+
+            def _replace_endpoint_token(match: re.Match[str]) -> str:
+                nonlocal token_ok
+                token_body = match.group(1)
+                parsed_token = _parse_endpoint_token(token_body, field_name, issues)
+                if parsed_token is None:
+                    token_ok = False
+                    return match.group(0)
+                endpoint_ref, selector, scheme = parsed_token
+                endpoint_host = available_public_endpoint_hosts.get(endpoint_ref)
+                if endpoint_host is None:
+                    issues.errors.append(
+                        f"{field_name} references unknown or disabled endpoint {endpoint_ref}"
+                    )
+                    token_ok = False
+                    return match.group(0)
+                if selector == "host":
+                    return endpoint_host
+                return f"{scheme or 'https'}://{endpoint_host}"
+
+            resolved_value = ENDPOINT_TOKEN_PATTERN.sub(_replace_endpoint_token, value)
+            if not token_ok:
+                return None
+            return resolved_value
+
+        if lower_value.startswith("full-endpoint:") or lower_value.startswith("endpoint:"):
+            wants_full_endpoint = lower_value.startswith("full-endpoint:")
             endpoint_ref = value.split(":", 1)[1].strip()
             if not _is_endpoint_ref(endpoint_ref):
                 issues.errors.append(
-                    f"{field_name} endpoint reference must be endpoint:<service>.<endpoint> (kebab-case)"
+                    f"{field_name} endpoint reference must be endpoint:<service>.<endpoint>, full-endpoint:<service>.<endpoint>, or an @{{endpoint:<service>.<endpoint>.<host|url>}} token"
                 )
                 return None
             endpoint_host = available_public_endpoint_hosts.get(endpoint_ref)
@@ -2184,68 +2360,43 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                     f"{field_name} references unknown or disabled endpoint {endpoint_ref}"
                 )
                 return None
-            return f"https://{endpoint_host}"
+            if wants_full_endpoint:
+                return f"https://{endpoint_host}"
+            return endpoint_host
         return value
 
-    resolved_kubespray_group_vars_overrides: Dict[str, Dict[str, Dict[str, Any]]] = {}
+    def _resolve_kubespray_override_node(value: Any, field_name: str) -> Any:
+        if isinstance(value, str):
+            return _resolve_kubespray_override_value(value, field_name)
+        if isinstance(value, list):
+            resolved_items: List[Any] = []
+            for idx, item in enumerate(value):
+                resolved_item = _resolve_kubespray_override_node(
+                    item,
+                    f"{field_name}[{idx}]",
+                )
+                if resolved_item is not None:
+                    resolved_items.append(resolved_item)
+            return resolved_items
+        if isinstance(value, dict):
+            resolved_obj: Dict[str, Any] = {}
+            for key, item in value.items():
+                resolved_item = _resolve_kubespray_override_node(item, f"{field_name}.{key}")
+                if resolved_item is not None:
+                    resolved_obj[key] = resolved_item
+            return resolved_obj
+        return value
+
+    resolved_kubespray_group_vars_overrides: Dict[str, Dict[str, Any]] = {}
     for group_name, file_overrides in normalized_kubespray_group_vars_overrides.items():
-        resolved_file_overrides: Dict[str, Dict[str, Any]] = {}
+        resolved_file_overrides: Dict[str, Any] = {}
         for filename, variable_overrides in file_overrides.items():
-            if filename == "offline.yml":
-                resolved_vars: Dict[str, str] = {}
-                for var_name, override_value in variable_overrides.items():
-                    field_name = f"kubespray_config.group_vars_overrides.{group_name}.{filename}.{var_name}"
-                    resolved_value = _resolve_kubespray_override_value(
-                        override_value,
-                        field_name,
-                    )
-                    if resolved_value is None:
-                        continue
-                    resolved_vars[var_name] = resolved_value
-                if resolved_vars:
-                    resolved_file_overrides[filename] = resolved_vars
-                continue
-
-            if filename == "containerd.yml":
-                mirrors_map = variable_overrides.get("containerd_registries_mirrors")
-                if not isinstance(mirrors_map, dict):
-                    issues.errors.append(
-                        f"kubespray_config.group_vars_overrides.{group_name}.{filename}.containerd_registries_mirrors must be an object"
-                    )
-                    continue
-                rendered_mirrors: List[Dict[str, Any]] = []
-                for prefix in sorted(mirrors_map.keys()):
-                    field_name = (
-                        f"kubespray_config.group_vars_overrides.{group_name}.{filename}."
-                        f"containerd_registries_mirrors.{prefix}"
-                    )
-                    resolved_host = _resolve_kubespray_override_value(
-                        mirrors_map[prefix],
-                        field_name,
-                    )
-                    if resolved_host is None:
-                        continue
-                    rendered_mirrors.append(
-                        {
-                            "prefix": prefix,
-                            "mirrors": [
-                                {
-                                    "host": resolved_host,
-                                    "capabilities": ["pull", "resolve"],
-                                    "skip_verify": False,
-                                }
-                            ],
-                        }
-                    )
-                if rendered_mirrors:
-                    resolved_file_overrides[filename] = {
-                        "containerd_registries_mirrors": rendered_mirrors
-                    }
-                continue
-
-            issues.errors.append(
-                f"kubespray_config.group_vars_overrides.{group_name}.{filename} is unsupported; only offline.yml and containerd.yml are supported"
+            resolved_variables = _resolve_kubespray_override_node(
+                variable_overrides,
+                f"kubespray_config.group_vars_overrides.{group_name}.{filename}",
             )
+            if isinstance(resolved_variables, dict) and resolved_variables:
+                resolved_file_overrides[filename] = resolved_variables
         if resolved_file_overrides:
             resolved_kubespray_group_vars_overrides[group_name] = resolved_file_overrides
 
@@ -2434,6 +2585,7 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
             },
             "raw_hosted_repositories": normalized_raw_hosted_repositories,
             "docker_proxies": normalized_docker_proxies,
+            "helm_proxies": normalized_helm_proxies,
         },
         "gitlab": {
             "gitops": {

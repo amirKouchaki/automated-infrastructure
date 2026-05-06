@@ -88,7 +88,7 @@ WireGuard key generation:
 - Keep GitHub as the normal human-pushed canonical repository.
 - Add a later local mirror job on the GitLab VM or another internal automation host.
 - The mirror job should fetch from GitHub when reachable and push mirror state into local GitLab.
-- Argo CD/Flux should read from local GitLab using `ssh://git@gitlab.mumla.ir:2222/...`.
+- Argo CD/Flux should read from local GitLab using `ssh://git@gitlab.example.com:2222/...`.
 - Prefer local sync over GitLab CE pull mirroring and over GitHub Actions, so a GitHub outage only pauses new syncs while GitOps continues from the last mirrored state.
 
 ## Terraform Phase Discovery

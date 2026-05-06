@@ -21,6 +21,8 @@ proxy_access:
         - nexus.quay
         - nexus.k8s
         - nexus.ghcr
+        - nexus.kubespray-files
+        - nexus.cilium
 
   # Bindings are internal-only. They do not alter DMZ policy.
   # Match keys can include any of: vms, groups, vlans.

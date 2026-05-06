@@ -109,3 +109,50 @@ variable "docker_proxies" {
     error_message = "docker_proxies remote_url values must start with http:// or https://."
   }
 }
+
+variable "helm_proxies" {
+  type = list(object({
+    name            = string
+    repository_name = string
+    remote_url      = string
+  }))
+  default = []
+
+  validation {
+    condition = length(distinct([
+      for proxy in var.helm_proxies : proxy.name
+    ])) == length(var.helm_proxies)
+    error_message = "helm_proxies names must be unique."
+  }
+
+  validation {
+    condition = alltrue([
+      for proxy in var.helm_proxies :
+      can(regex("^[a-z0-9]+(?:-[a-z0-9]+)*$", proxy.name))
+    ])
+    error_message = "helm_proxies names must be kebab-case (lowercase letters, numbers, hyphens)."
+  }
+
+  validation {
+    condition = length(distinct([
+      for proxy in var.helm_proxies : proxy.repository_name
+    ])) == length(var.helm_proxies)
+    error_message = "helm_proxies repository_name values must be unique."
+  }
+
+  validation {
+    condition = alltrue([
+      for proxy in var.helm_proxies :
+      can(regex("^[a-z0-9]+(?:-[a-z0-9]+)*$", proxy.repository_name))
+    ])
+    error_message = "helm_proxies repository_name values must be kebab-case (lowercase letters, numbers, hyphens)."
+  }
+
+  validation {
+    condition = alltrue([
+      for proxy in var.helm_proxies :
+      can(regex("^https?://", proxy.remote_url))
+    ])
+    error_message = "helm_proxies remote_url values must start with http:// or https://."
+  }
+}

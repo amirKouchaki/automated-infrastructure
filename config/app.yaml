@@ -1,7 +1,7 @@
 app_name: ${APP_NAME:-ai_homelab}
 
 dns:
-  zones: ${DNS_ZONES:-mumla.ir,homelab.arpa}
+  zones: ${DNS_ZONES:-example.com,helm.example.com,homelab.arpa}
 
 runtime:
   required_env:
@@ -42,12 +42,15 @@ nexus:
       http_port: 5004
       index_type: REGISTRY
       remote_url: https://ghcr.mecan.ir
+  helm_proxies:
+    - name: cilium
+      remote_url: https://helm.cilium.io/
 
 gitlab:
   gitops:
     username: "${GITLAB_GITOPS_USERNAME:-gitops}"
     password: "${GITLAB_GITOPS_PASSWORD:-N7v-qR4z-L9p-T2mX}"
-    email: "${GITLAB_GITOPS_EMAIL:-gitops@gitlab.mumla.ir}"
+    email: "${GITLAB_GITOPS_EMAIL:-gitops@example.com}"
     name: "${GITLAB_GITOPS_NAME:-GitOps Admin}"
   terraform:
     token_name: "${GITLAB_TERRAFORM_TOKEN_NAME:-terraform-gitlab-config}"

@@ -4,9 +4,9 @@
 
 - VM names are globally unique.
 - Nexus-related public DNS names are host-based and derived from `config/vms.yaml` service entries (`public_fqdn`):
-  - example: `registry.mumla.ir` (Nexus UI)
-  - example: `apt.mumla.ir` (APT proxy endpoint)
-  - example: `docker.mumla.ir` (Docker mirror endpoint)
+  - example: `registry.example.com` (Nexus UI)
+  - example: `apt.example.com` (APT proxy endpoint)
+  - example: `docker.example.com` (Docker mirror endpoint)
 - Nexus repository names must be kebab-case only (lowercase letters, numbers, hyphens).
 - Docker proxy repository naming pattern is `docker-proxy-<name>`.
 

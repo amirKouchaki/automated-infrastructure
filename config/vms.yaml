@@ -35,7 +35,7 @@ vms:
             - name: ui
               target_port: 8081
               local_fqdn: registry.homelab.arpa
-              public_fqdn: registry.mumla.ir
+              public_fqdn: registry.${PUBLIC_DOMAIN:-example.com}
               params:
                 traefik:
                   entry_points: [websecure]
@@ -44,29 +44,38 @@ vms:
             - name: apt
               target_port: 8081
               local_fqdn: apt.homelab.arpa
-              public_fqdn: apt.mumla.ir
+              public_fqdn: apt.${PUBLIC_DOMAIN:-example.com}
               params:
                 traefik:
                   entry_points: [websecure]
                   tls: true
                   cert_resolver: letsencrypt
                   service_url: http://registry.homelab.arpa:8081
-                  add_prefix: /repository/apt-arvan-proxy # LATER should change to apt-proxy
+                  add_prefix: /repository/apt-arvan-proxy #TODO: LATER should change to apt-proxy
             - name: kubespray-files
               target_port: 8081
               local_fqdn: kubespray-files.homelab.arpa
-              public_fqdn: kubespray-files.mumla.ir
+              public_fqdn: kubespray-files.${PUBLIC_DOMAIN:-example.com}
               params:
                 traefik:
                   entry_points: [websecure]
                   tls: true
                   cert_resolver: letsencrypt
-                  service_url: http://registry.homelab.arpa:8081
                   add_prefix: /repository/kubespray-files
+            - name: cilium
+              target_port: 8081
+              local_fqdn: cilium-helm.homelab.arpa
+              public_fqdn: cilium.${HELM_PUBLIC_DOMAIN:-helm.example.com}
+              params:
+                traefik:
+                  entry_points: [websecure]
+                  tls: true
+                  cert_resolver: letsencrypt
+                  add_prefix: /repository/helm-proxy-cilium
             - name: docker
               target_port: 5000
               local_fqdn: docker.homelab.arpa
-              public_fqdn: docker.mumla.ir
+              public_fqdn: docker.${PUBLIC_DOMAIN:-example.com}
               params:
                 traefik:
                   entry_points: [websecure]
@@ -75,7 +84,7 @@ vms:
             - name: quay
               target_port: 5001
               local_fqdn: quay.homelab.arpa
-              public_fqdn: quay.mumla.ir
+              public_fqdn: quay.${PUBLIC_DOMAIN:-example.com}
               params:
                 traefik:
                   entry_points: [websecure]
@@ -84,7 +93,7 @@ vms:
             - name: k8s
               target_port: 5002
               local_fqdn: k8s.homelab.arpa
-              public_fqdn: k8s.mumla.ir
+              public_fqdn: k8s.${PUBLIC_DOMAIN:-example.com}
               params:
                 traefik:
                   entry_points: [websecure]
@@ -93,7 +102,7 @@ vms:
             - name: ghcr
               target_port: 5004
               local_fqdn: ghcr.homelab.arpa
-              public_fqdn: ghcr.mumla.ir
+              public_fqdn: ghcr.${PUBLIC_DOMAIN:-example.com}
               params:
                 traefik:
                   entry_points: [websecure]
@@ -104,7 +113,7 @@ vms:
       vmid_offset: 2
       host_offset: 4
       cpu: 4
-      memory: 8192
+      memory: 6144
       main_disk_size: 60
       disk_profiles:
         efi: vm-drives
@@ -120,7 +129,7 @@ vms:
             - name: ui
               target_port: 8080
               local_fqdn: gitlab.homelab.arpa
-              public_fqdn: gitlab.mumla.ir
+              public_fqdn: gitlab.${PUBLIC_DOMAIN:-example.com}
               params:
                 traefik:
                   entry_points: [websecure]
@@ -162,7 +171,7 @@ vms:
           type: internal
           endpoints:
             - name: dashboard
-              public_fqdn: traefik.mumla.ir
+              public_fqdn: traefik.${PUBLIC_DOMAIN:-example.com}
               params:
                 traefik:
                   entry_points: [websecure]
@@ -175,7 +184,7 @@ vms:
       vmid_offset: 0
       host_offset: 2
       cpu: 4
-      memory: 4096
+      memory: 8192
       main_disk_size: 50
       disk_profiles:
         efi: vm-drives
@@ -189,7 +198,7 @@ vms:
       vmid_offset: 10
       host_offset: 12
       cpu: 4
-      memory: 4096
+      memory: 6144
       main_disk_size: 50
       disk_profiles:
         efi: vm-drives
@@ -203,7 +212,7 @@ vms:
       vmid_offset: 11
       host_offset: 13
       cpu: 4
-      memory: 4096
+      memory: 6144
       main_disk_size: 50
       disk_profiles:
         efi: vm-drives
@@ -211,6 +220,20 @@ vms:
         cloudinit: vm-drives
       ansible_groups: [k8s_cluster, k8s_worker]
       description: Kubernetes worker node
+      services: []
+    - name: k8s-storage-1
+      is_core: false
+      vmid_offset: 20
+      host_offset: 22
+      cpu: 2
+      memory: 6144
+      main_disk_size: 100
+      disk_profiles:
+        efi: vm-drives
+        main: vm-drives
+        cloudinit: vm-drives
+      ansible_groups: [k8s_cluster, k8s_worker, k8s_storage, longhorn_storage]
+      description: Kubernetes storage worker node for Longhorn
       services: []
 
   media:
@@ -235,7 +258,7 @@ vms:
             - name: server
               target_port: 8096
               local_fqdn: movies.homelab.arpa
-              public_fqdn: movies.mumla.ir
+              public_fqdn: movies.${PUBLIC_DOMAIN:-example.com}
               params:
                 traefik:
                   entry_points: [websecure]

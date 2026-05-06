@@ -19,14 +19,18 @@
 #  16) make bootstrap-clients
 #  17) make prepare-kubespray-install (optional)
 #  18) make prepare-kubespray-files (optional)
+#  19) make kubespray-venv (once, before kubespray-install)
+#  20) make kubespray-install
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
 # Python/Ansible local tooling paths
 VENV ?= .venv-ansible
+KUBESPRAY_VENV ?= .venv-kubespray
 PYTHON ?= python3
 PIP := $(VENV)/bin/pip
+KUBESPRAY_PIP := $(KUBESPRAY_VENV)/bin/pip
 ANSIBLE_GALAXY := $(VENV)/bin/ansible-galaxy
 ANSIBLE_COLLECTIONS_PATH := $(CURDIR)/.ansible/collections
 
@@ -52,12 +56,15 @@ help:
 	@echo " 16) make bootstrap-clients"
 	@echo " 17) make prepare-kubespray-install (optional)"
 	@echo " 18) make prepare-kubespray-files (optional)"
+	@echo " 19) make kubespray-venv (once, before kubespray-install)"
+	@echo " 20) make kubespray-install"
 	@echo ""
 	@echo "Setup:"
 	@echo "  setup                Create local venv + install Python deps + collections"
 	@echo "  venv-create          Create ansible virtualenv"
 	@echo "  venv-install         Install ansible Python dependencies"
 	@echo "  venv-collections     Install ansible collections locally"
+	@echo "  kubespray-venv       Create isolated Kubespray venv + install Kubespray Python deps"
 	@echo ""
 	@echo "Config/Generate:"
 	@echo "  validate             Validate config"
@@ -84,6 +91,7 @@ help:
 	@echo "Kubespray offline targets:"
 	@echo "  prepare-kubespray-install Generate Kubespray install inventory under generated/kubespray/install"
 	@echo "  prepare-kubespray-files  Generate Kubespray files.list and mirror files to Nexus raw repo"
+	@echo "  kubespray-install        Generate inventory and run Kubespray cluster.yml"
 	@echo ""
 	@echo "Utilities:"
 	@echo "  fmt                  Terraform fmt"
@@ -114,6 +122,20 @@ venv-collections: venv-install
 
 .PHONY: venv
 venv: venv-install venv-collections
+
+.PHONY: kubespray-venv-create
+# Create isolated tooling environment for Kubespray dependencies.
+kubespray-venv-create:
+	$(PYTHON) -m venv $(KUBESPRAY_VENV)
+
+.PHONY: kubespray-venv-install
+# Install Python dependencies required by the vendored Kubespray checkout.
+kubespray-venv-install: kubespray-venv-create
+	$(KUBESPRAY_PIP) install --upgrade pip setuptools wheel
+	$(KUBESPRAY_PIP) install -r kubernetes/kubespray/requirements.txt
+
+.PHONY: kubespray-venv
+kubespray-venv: kubespray-venv-install
 
 # -- Config and generation -----------------------------------------------------
 .PHONY: validate
@@ -213,6 +235,11 @@ prepare-kubespray-install:
 # Generate Kubespray offline files.list and mirror files to configured Nexus raw repo endpoint.
 prepare-kubespray-files:
 	./scripts/run-phase.sh prepare-kubespray-files
+
+.PHONY: kubespray-install
+# Generate Kubespray install inventory and run Kubespray cluster.yml.
+kubespray-install:
+	./scripts/run-phase.sh kubespray-install
 
 .PHONY: ansible
 # Run services/proxy/repo config/client sequence in strict order.

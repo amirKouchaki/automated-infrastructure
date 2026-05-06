@@ -3,6 +3,10 @@ locals {
     for proxy in var.docker_proxies :
     proxy.name => proxy
   }
+  helm_proxy_map = {
+    for proxy in var.helm_proxies :
+    proxy.name => proxy
+  }
   raw_hosted_repository_map = {
     for repo_name in var.raw_hosted_repositories :
     repo_name => repo_name
@@ -146,10 +150,45 @@ resource "nexus_repository_docker_proxy" "docker_proxies" {
 
   http_client {
     blocked    = false
-    auto_block = true
+    auto_block = false
     connection {
       use_trust_store = false
     }
+  }
+
+  depends_on = [
+    terraform_data.validate_nexus_inputs,
+  ]
+}
+
+resource "nexus_repository_helm_proxy" "helm_proxies" {
+  for_each = local.helm_proxy_map
+
+  name   = each.value.repository_name
+  online = true
+
+  storage {
+    blob_store_name                = "default"
+    strict_content_type_validation = true
+  }
+
+  proxy {
+    remote_url       = each.value.remote_url
+    content_max_age  = -1
+    metadata_max_age = 1440
+  }
+
+  negative_cache {
+    enabled = false
+    ttl     = 0
+  }
+
+  http_client {
+    blocked    = false
+    auto_block = false
+    # connection {
+    #   use_trust_store = startswith(lower(each.value.remote_url), "https://")
+    # }
   }
 
   depends_on = [

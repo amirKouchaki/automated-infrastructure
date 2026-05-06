@@ -33,6 +33,10 @@ def require_non_empty_string(value: Any, field_name: str) -> str:
 def build_hosts_yaml(normalized: Dict[str, Any]) -> Dict[str, Any]:
     vms: List[Dict[str, Any]] = normalized["vms"]
     vm_by_name = {vm["name"]: vm for vm in vms}
+    ansible_user = require_non_empty_string(
+        normalized["defaults"].get("sudo_user"),
+        "defaults.sudo_user",
+    )
 
     k8s_cluster_nodes = sorted(
         vm["name"] for vm in vms if "k8s_cluster" in vm.get("ansible_groups", [])
@@ -57,6 +61,7 @@ def build_hosts_yaml(normalized: Dict[str, Any]) -> Dict[str, Any]:
         vm_ip = require_non_empty_string(vm.get("ip"), f"vms[{node_name}].ip")
         host_vars = {
             "ansible_host": vm_ip,
+            "ansible_user": ansible_user,
             "ip": vm_ip,
             "access_ip": vm_ip,
         }
@@ -110,7 +115,7 @@ def overlay_static_group_vars(source_dir: Path, generated_inventory_dir: Path) -
 
 def apply_group_var_overrides(
     generated_inventory_dir: Path,
-    resolved_overrides: Dict[str, Dict[str, Dict[str, Any]]],
+    resolved_overrides: Dict[str, Dict[str, Any]],
 ) -> None:
     for group_name, file_map in sorted(resolved_overrides.items()):
         for filename, variable_map in sorted(file_map.items()):
@@ -118,7 +123,7 @@ def apply_group_var_overrides(
             if not target_file.exists() or not target_file.is_file():
                 raise ValueError(f"Override target file not found in generated inventory: {target_file}")
 
-            target_dir = generated_inventory_dir / "group_vars" / group_name
+            target_dir = target_file.parent
             target_dir.mkdir(parents=True, exist_ok=True)
             generated_file_name = f"99-generated-{Path(filename).stem}.yml"
             generated_file = target_dir / generated_file_name
