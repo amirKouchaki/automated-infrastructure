@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Set, Tuple
 
+from config_transforms import transform_config
 from env_loader import load_env_file, merged_env, render_env_templates
 from simple_yaml import YamlParseError, safe_load
 
@@ -34,7 +35,7 @@ REQUIRED_CONFIG_FILES = [
     "vms.yaml",
 ]
 
-ENDPOINT_TOKEN_PATTERN = re.compile(r"@\{([^{}]+)\}")
+GITLAB_VISIBILITY_LEVELS = {"private", "internal", "public"}
 
 
 @dataclass
@@ -144,7 +145,7 @@ def load_config_bundle(
             "Required config files are missing:\n" + "\n".join([f"  - {p}" for p in missing_files])
         )
 
-    return merged, env_values
+    return transform_config(merged), env_values
 
 
 def _get(dct: Dict[str, Any], path: List[str], issues: ValidationIssues) -> Any:
@@ -331,136 +332,8 @@ def _is_kebab_name(value: str) -> bool:
     return bool(re.match(r"^[a-z0-9]+(?:-[a-z0-9]+)*$", value))
 
 
-def _is_endpoint_ref(value: str) -> bool:
-    return bool(re.match(r"^[a-z0-9]+(?:-[a-z0-9]+)*\.[a-z0-9]+(?:-[a-z0-9]+)*$", value))
-
-
 def _is_yaml_filename(value: str) -> bool:
     return value.lower().endswith((".yml", ".yaml"))
-
-
-def _parse_endpoint_token(
-    token_body: str,
-    field_name: str,
-    issues: ValidationIssues,
-) -> Tuple[str, str, str | None] | None:
-    body = token_body.strip()
-    if not body.startswith("endpoint:"):
-        issues.errors.append(
-            f"{field_name} dynamic token '@{{{token_body}}}' must start with endpoint:"
-        )
-        return None
-
-    raw_target = body.split(":", 1)[1].strip()
-    scheme: str | None = None
-    if ":" in raw_target:
-        raw_target, scheme_raw = raw_target.rsplit(":", 1)
-        scheme = scheme_raw.strip().lower()
-        if scheme not in {"http", "https"}:
-            issues.errors.append(
-                f"{field_name} dynamic token '@{{{token_body}}}' scheme must be one of: http, https"
-            )
-            return None
-
-    if "." not in raw_target:
-        issues.errors.append(
-            f"{field_name} dynamic token '@{{{token_body}}}' must be endpoint:<service>.<endpoint>.<host|url>"
-        )
-        return None
-
-    endpoint_ref, selector = raw_target.rsplit(".", 1)
-    selector = selector.strip().lower()
-    if not _is_endpoint_ref(endpoint_ref):
-        issues.errors.append(
-            f"{field_name} dynamic token '@{{{token_body}}}' endpoint reference must be kebab-case <service>.<endpoint>"
-        )
-        return None
-    if selector not in {"host", "url"}:
-        issues.errors.append(
-            f"{field_name} dynamic token '@{{{token_body}}}' selector must be one of: host, url"
-        )
-        return None
-    if scheme is not None and selector != "url":
-        issues.errors.append(
-            f"{field_name} dynamic token '@{{{token_body}}}' can specify a scheme only for .url"
-        )
-        return None
-
-    return endpoint_ref, selector, scheme
-
-
-def _validate_endpoint_tokens(
-    value: str,
-    field_name: str,
-    issues: ValidationIssues,
-) -> bool:
-    matches = list(ENDPOINT_TOKEN_PATTERN.finditer(value))
-    if "@{" in value and len(matches) != value.count("@{"):
-        issues.errors.append(f"{field_name} contains an unterminated dynamic token")
-        return False
-
-    ok = True
-    for match in matches:
-        if _parse_endpoint_token(match.group(1), field_name, issues) is None:
-            ok = False
-    return ok
-
-
-def _normalize_kubespray_override_value(
-    value: str,
-    field_name: str,
-    issues: ValidationIssues,
-) -> str | None:
-    normalized_value = value.strip()
-    lower_value = normalized_value.lower()
-    if not _validate_endpoint_tokens(normalized_value, field_name, issues):
-        return None
-    if lower_value.startswith("full-endpoint:") or lower_value.startswith("endpoint:"):
-        prefix = "full-endpoint" if lower_value.startswith("full-endpoint:") else "endpoint"
-        endpoint_ref = normalized_value.split(":", 1)[1].strip()
-        if not _is_endpoint_ref(endpoint_ref):
-            issues.errors.append(
-                f"{field_name} endpoint reference must be endpoint:<service>.<endpoint>, full-endpoint:<service>.<endpoint>, or an @{{endpoint:<service>.<endpoint>.<host|url>}} token"
-            )
-            return None
-        return f"{prefix}:{endpoint_ref}"
-    return normalized_value
-
-
-def _normalize_kubespray_override_node(
-    value: Any,
-    field_name: str,
-    issues: ValidationIssues,
-) -> Any:
-    if isinstance(value, str):
-        return _normalize_kubespray_override_value(value, field_name, issues)
-    if isinstance(value, list):
-        normalized_items: List[Any] = []
-        for idx, item in enumerate(value):
-            normalized_item = _normalize_kubespray_override_node(
-                item,
-                f"{field_name}[{idx}]",
-                issues,
-            )
-            if normalized_item is not None:
-                normalized_items.append(normalized_item)
-        return normalized_items
-    if isinstance(value, dict):
-        normalized_obj: Dict[str, Any] = {}
-        for raw_key, raw_item in value.items():
-            if not isinstance(raw_key, str) or not raw_key.strip():
-                issues.errors.append(f"{field_name} keys must be non-empty strings")
-                continue
-            key = raw_key.strip()
-            normalized_item = _normalize_kubespray_override_node(
-                raw_item,
-                f"{field_name}.{key}",
-                issues,
-            )
-            if normalized_item is not None:
-                normalized_obj[key] = normalized_item
-        return normalized_obj
-    return value
 
 
 def _ensure_repo_relative_path(
@@ -776,10 +649,77 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
     if not isinstance(gitlab_gitops_cfg, dict):
         issues.errors.append("gitlab.gitops must be an object")
         gitlab_gitops_cfg = {}
+    gitlab_managed_groups_raw = _get(config, ["gitlab", "managed_groups"], issues) or []
+    if not isinstance(gitlab_managed_groups_raw, list):
+        issues.errors.append("gitlab.managed_groups must be a non-empty list")
+        gitlab_managed_groups_raw = []
     gitlab_terraform_cfg = _get(config, ["gitlab", "terraform"], issues) or {}
     if not isinstance(gitlab_terraform_cfg, dict):
         issues.errors.append("gitlab.terraform must be an object")
         gitlab_terraform_cfg = {}
+
+    normalized_gitlab_managed_groups: List[Dict[str, str | None]] = []
+    seen_gitlab_group_ids: Set[str] = set()
+    for group_index, group_raw in enumerate(gitlab_managed_groups_raw):
+        group_path = f"gitlab.managed_groups[{group_index}]"
+        if not isinstance(group_raw, dict):
+            issues.errors.append(f"{group_path} must be an object")
+            continue
+
+        group_id = _ensure_non_empty_string(group_raw.get("id"), f"{group_path}.id", issues)
+        group_name = _ensure_non_empty_string(group_raw.get("name"), f"{group_path}.name", issues)
+        group_slug = _ensure_non_empty_string(group_raw.get("path"), f"{group_path}.path", issues)
+        group_parent_id = _ensure_optional_non_empty_string(
+            group_raw.get("parent_id"),
+            f"{group_path}.parent_id",
+            issues,
+        )
+        group_visibility = _ensure_optional_non_empty_string(
+            group_raw.get("visibility"),
+            f"{group_path}.visibility",
+            issues,
+        ) or "private"
+
+        if group_id:
+            if not _is_kebab_name(group_id):
+                issues.errors.append(f"{group_path}.id must be kebab-case")
+            if group_id in seen_gitlab_group_ids:
+                issues.errors.append(f"{group_path}.id duplicates {group_id}")
+            seen_gitlab_group_ids.add(group_id)
+        if group_slug and not _is_kebab_name(group_slug):
+            issues.errors.append(f"{group_path}.path must be kebab-case")
+        if group_parent_id and not _is_kebab_name(group_parent_id):
+            issues.errors.append(f"{group_path}.parent_id must be kebab-case")
+        if group_visibility not in GITLAB_VISIBILITY_LEVELS:
+            issues.errors.append(
+                f"{group_path}.visibility must be one of: {', '.join(sorted(GITLAB_VISIBILITY_LEVELS))}"
+            )
+
+        if group_id and group_name and group_slug:
+            normalized_gitlab_managed_groups.append(
+                {
+                    "id": group_id,
+                    "name": group_name,
+                    "path": group_slug,
+                    "parent_id": group_parent_id,
+                    "visibility_level": group_visibility,
+                }
+            )
+
+    if not normalized_gitlab_managed_groups:
+        issues.errors.append("gitlab.managed_groups must include at least one group")
+
+    known_gitlab_group_ids = {
+        group["id"]
+        for group in normalized_gitlab_managed_groups
+        if isinstance(group.get("id"), str)
+    }
+    for group in normalized_gitlab_managed_groups:
+        parent_id = group.get("parent_id")
+        if parent_id and parent_id not in known_gitlab_group_ids:
+            issues.errors.append(
+                f"gitlab.managed_groups[{group['id']}].parent_id references unknown group id {parent_id}"
+            )
 
     gitlab_gitops_username = _ensure_non_empty_string(
         gitlab_gitops_cfg.get("username"),
@@ -790,6 +730,19 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         issues.errors.append(
             "gitlab.gitops.username may contain only letters, numbers, underscores, dots, and hyphens"
         )
+    if gitlab_gitops_username:
+        root_group_path_collisions = [
+            group["id"]
+            for group in normalized_gitlab_managed_groups
+            if not group.get("parent_id")
+            and isinstance(group.get("path"), str)
+            and group["path"].lower() == gitlab_gitops_username.lower()
+        ]
+        if root_group_path_collisions:
+            issues.errors.append(
+                "top-level gitlab.managed_groups paths must not match gitlab.gitops.username "
+                f"because GitLab group paths share the same namespace as users; collisions: {', '.join(root_group_path_collisions)}"
+            )
     gitlab_gitops_password = _ensure_non_empty_string(
         gitlab_gitops_cfg.get("password"),
         "gitlab.gitops.password",
@@ -807,6 +760,91 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         "gitlab.gitops.name",
         issues,
     )
+    gitlab_gitops_source_path = _ensure_repo_relative_path(
+        gitlab_gitops_cfg.get("source_path"),
+        "gitlab.gitops.source_path",
+        issues,
+    )
+    gitlab_gitops_project_group_id = _ensure_non_empty_string(
+        gitlab_gitops_cfg.get("project_group_id"),
+        "gitlab.gitops.project_group_id",
+        issues,
+    )
+    if gitlab_gitops_project_group_id:
+        if not _is_kebab_name(gitlab_gitops_project_group_id):
+            issues.errors.append("gitlab.gitops.project_group_id must be kebab-case")
+        elif gitlab_gitops_project_group_id not in known_gitlab_group_ids:
+            issues.errors.append(
+                f"gitlab.gitops.project_group_id references unknown group id {gitlab_gitops_project_group_id}"
+            )
+    gitlab_gitops_project_visibility = _ensure_optional_non_empty_string(
+        gitlab_gitops_cfg.get("project_visibility"),
+        "gitlab.gitops.project_visibility",
+        issues,
+    ) or "private"
+    if gitlab_gitops_project_visibility not in GITLAB_VISIBILITY_LEVELS:
+        issues.errors.append(
+            f"gitlab.gitops.project_visibility must be one of: {', '.join(sorted(GITLAB_VISIBILITY_LEVELS))}"
+        )
+    gitlab_gitops_deploy_token_cfg = gitlab_gitops_cfg.get("deploy_token") or {}
+    if not isinstance(gitlab_gitops_deploy_token_cfg, dict):
+        issues.errors.append("gitlab.gitops.deploy_token must be an object")
+        gitlab_gitops_deploy_token_cfg = {}
+    gitlab_gitops_deploy_token_name = _ensure_non_empty_string(
+        gitlab_gitops_deploy_token_cfg.get("name"),
+        "gitlab.gitops.deploy_token.name",
+        issues,
+    )
+    gitlab_gitops_deploy_token_username = _ensure_non_empty_string(
+        gitlab_gitops_deploy_token_cfg.get("username"),
+        "gitlab.gitops.deploy_token.username",
+        issues,
+    )
+    if gitlab_gitops_deploy_token_username and not re.match(
+        r"^[A-Za-z0-9_.-]+$",
+        gitlab_gitops_deploy_token_username,
+    ):
+        issues.errors.append(
+            "gitlab.gitops.deploy_token.username may contain only letters, numbers, underscores, dots, and hyphens"
+        )
+    gitlab_gitops_deploy_token_scopes = _ensure_string_list(
+        gitlab_gitops_deploy_token_cfg.get("scopes"),
+        "gitlab.gitops.deploy_token.scopes",
+        issues,
+    )
+    if "read_repository" not in gitlab_gitops_deploy_token_scopes:
+        issues.errors.append("gitlab.gitops.deploy_token.scopes must include read_repository")
+
+    normalized_gitops_project_names: List[str] = []
+    if gitlab_gitops_source_path:
+        gitops_source_abs = (repo_root / gitlab_gitops_source_path).resolve()
+        try:
+            gitops_source_abs.relative_to(repo_root)
+        except ValueError:
+            issues.errors.append("gitlab.gitops.source_path must stay inside repository root")
+        else:
+            if not gitops_source_abs.exists():
+                issues.errors.append(f"gitlab.gitops.source_path not found: {gitops_source_abs}")
+            elif not gitops_source_abs.is_dir():
+                issues.errors.append(f"gitlab.gitops.source_path must be a directory: {gitops_source_abs}")
+            else:
+                seen_gitops_project_names: Set[str] = set()
+                for child in sorted(gitops_source_abs.iterdir(), key=lambda item: item.name):
+                    if child.name.startswith(".") or not child.is_dir():
+                        continue
+                    project_name = child.name
+                    if not _is_kebab_name(project_name):
+                        issues.errors.append(
+                            f"gitlab.gitops.source_path child directory must be kebab-case: {project_name}"
+                        )
+                        continue
+                    if project_name in seen_gitops_project_names:
+                        issues.errors.append(
+                            f"gitlab.gitops.source_path has duplicate project directory {project_name}"
+                        )
+                        continue
+                    seen_gitops_project_names.add(project_name)
+                    normalized_gitops_project_names.append(project_name)
     gitlab_terraform_token_name = _ensure_non_empty_string(
         gitlab_terraform_cfg.get("token_name"),
         "gitlab.terraform.token_name",
@@ -936,14 +974,9 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                             f"{entry_path} targets missing source file: {source_file_path}"
                         )
                         continue
-                    normalized_node = _normalize_kubespray_override_node(
-                        entry_value,
-                        entry_path,
-                        issues,
-                    )
-                    if isinstance(normalized_node, dict) and normalized_node:
+                    if entry_value:
                         relative_file = str(Path(*entry_path_parts))
-                        normalized_file_overrides[relative_file] = normalized_node
+                        normalized_file_overrides[relative_file] = entry_value
                     continue
 
                 if not isinstance(entry_value, dict):
@@ -2313,92 +2346,7 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
     if not k8s_worker_nodes:
         issues.errors.append("Kubespray install requires at least one VM in k8s_worker group")
 
-    def _resolve_kubespray_override_value(
-        raw_value: str,
-        field_name: str,
-    ) -> str | None:
-        value = raw_value.strip()
-        lower_value = value.lower()
-        if "@{" in value:
-            token_ok = True
-
-            def _replace_endpoint_token(match: re.Match[str]) -> str:
-                nonlocal token_ok
-                token_body = match.group(1)
-                parsed_token = _parse_endpoint_token(token_body, field_name, issues)
-                if parsed_token is None:
-                    token_ok = False
-                    return match.group(0)
-                endpoint_ref, selector, scheme = parsed_token
-                endpoint_host = available_public_endpoint_hosts.get(endpoint_ref)
-                if endpoint_host is None:
-                    issues.errors.append(
-                        f"{field_name} references unknown or disabled endpoint {endpoint_ref}"
-                    )
-                    token_ok = False
-                    return match.group(0)
-                if selector == "host":
-                    return endpoint_host
-                return f"{scheme or 'https'}://{endpoint_host}"
-
-            resolved_value = ENDPOINT_TOKEN_PATTERN.sub(_replace_endpoint_token, value)
-            if not token_ok:
-                return None
-            return resolved_value
-
-        if lower_value.startswith("full-endpoint:") or lower_value.startswith("endpoint:"):
-            wants_full_endpoint = lower_value.startswith("full-endpoint:")
-            endpoint_ref = value.split(":", 1)[1].strip()
-            if not _is_endpoint_ref(endpoint_ref):
-                issues.errors.append(
-                    f"{field_name} endpoint reference must be endpoint:<service>.<endpoint>, full-endpoint:<service>.<endpoint>, or an @{{endpoint:<service>.<endpoint>.<host|url>}} token"
-                )
-                return None
-            endpoint_host = available_public_endpoint_hosts.get(endpoint_ref)
-            if endpoint_host is None:
-                issues.errors.append(
-                    f"{field_name} references unknown or disabled endpoint {endpoint_ref}"
-                )
-                return None
-            if wants_full_endpoint:
-                return f"https://{endpoint_host}"
-            return endpoint_host
-        return value
-
-    def _resolve_kubespray_override_node(value: Any, field_name: str) -> Any:
-        if isinstance(value, str):
-            return _resolve_kubespray_override_value(value, field_name)
-        if isinstance(value, list):
-            resolved_items: List[Any] = []
-            for idx, item in enumerate(value):
-                resolved_item = _resolve_kubespray_override_node(
-                    item,
-                    f"{field_name}[{idx}]",
-                )
-                if resolved_item is not None:
-                    resolved_items.append(resolved_item)
-            return resolved_items
-        if isinstance(value, dict):
-            resolved_obj: Dict[str, Any] = {}
-            for key, item in value.items():
-                resolved_item = _resolve_kubespray_override_node(item, f"{field_name}.{key}")
-                if resolved_item is not None:
-                    resolved_obj[key] = resolved_item
-            return resolved_obj
-        return value
-
-    resolved_kubespray_group_vars_overrides: Dict[str, Dict[str, Any]] = {}
-    for group_name, file_overrides in normalized_kubespray_group_vars_overrides.items():
-        resolved_file_overrides: Dict[str, Any] = {}
-        for filename, variable_overrides in file_overrides.items():
-            resolved_variables = _resolve_kubespray_override_node(
-                variable_overrides,
-                f"kubespray_config.group_vars_overrides.{group_name}.{filename}",
-            )
-            if isinstance(resolved_variables, dict) and resolved_variables:
-                resolved_file_overrides[filename] = resolved_variables
-        if resolved_file_overrides:
-            resolved_kubespray_group_vars_overrides[group_name] = resolved_file_overrides
+    resolved_kubespray_group_vars_overrides = normalized_kubespray_group_vars_overrides
 
     proxy_access_effective_vm_profile: Dict[str, Dict[str, Any]] = {}
     for vm in normalized_vms:
@@ -2588,11 +2536,21 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
             "helm_proxies": normalized_helm_proxies,
         },
         "gitlab": {
+            "managed_groups": normalized_gitlab_managed_groups,
             "gitops": {
                 "username": gitlab_gitops_username,
                 "password": gitlab_gitops_password,
                 "email": gitlab_gitops_email,
                 "name": gitlab_gitops_name,
+                "source_path": gitlab_gitops_source_path,
+                "project_group_id": gitlab_gitops_project_group_id,
+                "project_visibility": gitlab_gitops_project_visibility,
+                "project_names": normalized_gitops_project_names,
+                "deploy_token": {
+                    "name": gitlab_gitops_deploy_token_name,
+                    "username": gitlab_gitops_deploy_token_username,
+                    "scopes": gitlab_gitops_deploy_token_scopes,
+                },
             },
             "terraform": {
                 "token_name": gitlab_terraform_token_name,

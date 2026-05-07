@@ -108,20 +108,36 @@ Kubespray offline files model:
   - `params.traefik.add_prefix` in form `/repository/<raw-repo-name>`
 - `<raw-repo-name>` in endpoint `add_prefix` must exist in `nexus.raw_hosted_repositories`.
 
+Config transform model:
+
+- Main bundle files support explicit `@{rule:reference.property}` transforms anywhere inside string values.
+- Transform flow:
+  1. Load only the required top-level config bundle files listed above.
+  2. Render `${ENV_VAR:-fallback}` placeholders in each file.
+  3. Parse YAML and deep-merge the files into one config object.
+  4. Build transform rule indexes from that merged config object.
+  5. Recursively replace every `@{...}` token in every string in that merged object.
+  6. Validate and normalize the final transformed config.
+  7. Generators consume only the transformed/normalized config.
+- This means `@{...}` works in `app.yaml`, `kubespray-config.yml`, `proxy-access.yml`, `defaults.yaml`, `proxmox.yaml`, `networking.yaml`, `routeros.yaml`, `vmid.yaml`, and `vms.yaml`.
+- This does not mean every file under `config/` is transformed. `config/kubespray_vars/**` is static source material copied by Kubespray prep and is not dynamically transformed.
+- Tokens can be whole string values or embedded inside larger strings.
+- Current endpoint properties:
+  - `@{endpoint:<service>.<endpoint>.host}` -> public endpoint host only
+  - `@{endpoint:<service>.<endpoint>.url}` -> `https://<public_fqdn>`
+  - `@{endpoint:<service>.<endpoint>.https_url}` -> `https://<public_fqdn>`
+  - `@{endpoint:<service>.<endpoint>.http_url}` -> `http://<public_fqdn>`
+  - `@{endpoint:<service>.<endpoint>.traefik_service}` -> `params.traefik.service`
+  - `@{endpoint:<service>.<endpoint>.traefik_service_url}` -> `params.traefik.service_url`
+  - `@{endpoint:<service>.<endpoint>.traefik_add_prefix}` -> `params.traefik.add_prefix`
+- Transform rules build their own indexes using explicit selector projections. Selectors return flat rows with the matched raw value, source path, and only the fields the rule requested.
+
 Kubespray install prep mapping model:
 
 - `kubespray-config.yml` `kubespray_config.group_vars_overrides.<group>.<folder>...<file>.{vars} = <value>`
 - Supported groups: `all`, `k8s_cluster`.
-- Dynamic rules support:
-  - Value forms:
-    - `@{endpoint:<service>.<endpoint>.host}` -> resolve public endpoint host only
-    - `@{endpoint:<service>.<endpoint>.url}` -> resolve as `https://<public_fqdn>`
-    - `@{endpoint:<service>.<endpoint>.url:http}` -> resolve as `http://<public_fqdn>`
-    - legacy whole-value `endpoint:<service>.<endpoint>` -> resolve public endpoint host only
-    - legacy whole-value `full-endpoint:<service>.<endpoint>` -> resolve as `https://<public_fqdn>`
-    - literal value -> used as-is (supports `${ENV_VAR:-fallback}` interpolation in config file)
-  - Folder keys are read until a key ending in `.yml` or `.yaml`; that key is treated as the target file.
-  - `@{...}` dynamic tokens can be embedded inside larger strings.
+- Values are already transformed by the shared config transform engine before Kubespray sidecars are generated.
+- Folder keys are read until a key ending in `.yml` or `.yaml`; that key is treated as the target file.
 - All dynamic overrides are written as generated sidecar files `group_vars/<group>/<optional-folders>/99-generated-<file-stem>.yml`; base source files are not rewritten.
 - Dynamic override target files must exist in `config/kubespray_vars/<group>/`.
 

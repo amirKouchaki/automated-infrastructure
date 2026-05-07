@@ -379,6 +379,18 @@ def main() -> int:
     }
     gitlab_config_tfvars = {
         "gitlab_base_url": _resolve_gitlab_base_url(normalized),
+        "gitlab_managed_groups": normalized["gitlab"]["managed_groups"],
+        "gitops_project_group_id": normalized["gitlab"]["gitops"]["project_group_id"],
+        "argocd_deploy_token": normalized["gitlab"]["gitops"]["deploy_token"],
+        "gitops_projects": {
+            project_name: {
+                "name": project_name,
+                "path": project_name,
+                "visibility_level": normalized["gitlab"]["gitops"]["project_visibility"],
+                "description": f"GitOps project for {project_name}",
+            }
+            for project_name in normalized["gitlab"]["gitops"]["project_names"]
+        },
     }
 
     write_json(repo_root / "generated/terraform/01-router.auto.tfvars.json", router_vm_tfvars)

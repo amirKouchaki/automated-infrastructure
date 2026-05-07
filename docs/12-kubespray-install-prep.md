@@ -59,17 +59,20 @@ kubespray_config:
                 skip_verify: false
     k8s_cluster:
       k8s-net-cilium.yml:
-        cilium_install_extra_flags: "--repository @{endpoint:nexus.kubespray-files.url:http}/helm.cilium.io/"
+        cilium_install_extra_flags: "--repository @{endpoint:nexus.kubespray-files.http_url}/helm.cilium.io/"
 ```
 
 Rules:
 
-- Dynamic values can be either:
+- Dynamic transforms follow the shared config flow documented in `config/README.md`: env interpolation, YAML parse/merge, transform index build, recursive token replacement, then validation.
+- `config/kubespray-config.yml` is part of that main config bundle, so `@{...}` works here as whole values or embedded inside larger strings.
+- `config/kubespray_vars/**` is static source material copied by Kubespray prep and is not dynamically transformed.
+- Endpoint transform forms:
   - `@{endpoint:<service>.<endpoint>.host}` (host only)
   - `@{endpoint:<service>.<endpoint>.url}` (`https://` URL)
-  - `@{endpoint:<service>.<endpoint>.url:http}` (`http://` URL)
-  - legacy whole-value `endpoint:<service>.<endpoint>` or `full-endpoint:<service>.<endpoint>`
-  - literal values (used as-is; env interpolation `${...}` works before validation)
+  - `@{endpoint:<service>.<endpoint>.https_url}` (`https://` URL)
+  - `@{endpoint:<service>.<endpoint>.http_url}` (`http://` URL)
+- Literal values are used as-is; env interpolation `${...}` works before validation.
 - Endpoint refs must resolve to one enabled public endpoint.
 - Override keys are interpreted as folders until the first key ending in `.yml` or `.yaml`, which is treated as the target file.
 - Target file must exist in `config/kubespray_vars/<group>/<file>`.

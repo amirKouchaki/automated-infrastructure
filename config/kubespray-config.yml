@@ -1,12 +1,16 @@
-# Dynamic override model:
+# Kubespray override model:
 # folder -> ... -> file(.yml/.yaml) -> variable -> value
 #
-# Supported value forms:
+# Dynamic transforms are resolved by the shared config transform engine after
+# env interpolation/YAML merge and before validation. This file is part of the
+# main config bundle, so @{...} works here. config/kubespray_vars/** remains
+# static source material and is not dynamically transformed.
+#
+# Supported endpoint transform forms:
 # - @{endpoint:<service>.<endpoint>.host}       -> resolve public endpoint host only
 # - @{endpoint:<service>.<endpoint>.url}        -> resolve as https://<public_fqdn>
-# - @{endpoint:<service>.<endpoint>.url:http}   -> resolve as http://<public_fqdn>
-# - endpoint:<service>.<endpoint>               -> legacy host-only whole-value form
-# - full-endpoint:<service>.<endpoint>          -> legacy https URL whole-value form
+# - @{endpoint:<service>.<endpoint>.https_url}  -> resolve as https://<public_fqdn>
+# - @{endpoint:<service>.<endpoint>.http_url}   -> resolve as http://<public_fqdn>
 # - literal value                 -> use as-is (env interpolation ${...} works here)
 #
 # Important:

@@ -47,11 +47,38 @@ nexus:
       remote_url: https://helm.cilium.io/
 
 gitlab:
+  # managed_groups is an ordered declaration of GitLab groups Terraform should create.
+  # id is local-only and is used for parent/project references.
+  # path is only the group slug segment, not the full nested path.
+  # Top-level group paths share GitLab's namespace with usernames; do not reuse
+  # gitlab.gitops.username or another existing user/project path.
+  # parent_id points to another managed_groups[].id.
+  # Example: id=gitops-argocd with path=argocd and parent_id=gitops becomes platform-gitops/argocd.
+  managed_groups:
+    - id: gitops
+      name: GitOps
+      path: platform-gitops
+      visibility: private
+
+    - id: gitops-argocd
+      name: Argo CD
+      path: argocd
+      parent_id: gitops
+      visibility: private
+
   gitops:
     username: "${GITLAB_GITOPS_USERNAME:-gitops}"
     password: "${GITLAB_GITOPS_PASSWORD:-N7v-qR4z-L9p-T2mX}"
     email: "${GITLAB_GITOPS_EMAIL:-gitops@example.com}"
     name: "${GITLAB_GITOPS_NAME:-GitOps Admin}"
+    source_path: kubernetes/gitops
+    project_group_id: gitops-argocd
+    project_visibility: private
+    deploy_token:
+      name: argocd-repo-read
+      username: argocd-repo-read
+      scopes:
+        - read_repository
   terraform:
     token_name: "${GITLAB_TERRAFORM_TOKEN_NAME:-terraform-gitlab-config}"
 

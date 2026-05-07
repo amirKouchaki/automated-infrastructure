@@ -14,7 +14,7 @@ gitlab_external_domain: gitlab.example.com
 
 gitlab_admin_user_enabled: true
 gitlab_admin_username: gitops
-gitlab_admin_password: N7v-qR4z-L9p-T2mX
+gitlab_admin_password: N7v-qR4z-L9p-T2mX # default password
 gitlab_admin_email: gitops@gitlab.example.com
 gitlab_admin_name: GitOps Admin
 
