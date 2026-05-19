@@ -1,0 +1,57 @@
+traefik:
+  image:
+    registry: docker.mumla.ir
+
+  deployment:
+    replicas: 2
+
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values:
+                  - k8s-worker-1
+                  - k8s-worker-2
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          podAffinityTerm:
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/name: traefik
+            topologyKey: kubernetes.io/hostname
+
+  service:
+    enabled: true
+    type: LoadBalancer
+    annotations:
+      metallb.io/address-pool: k8s-ingress
+      metallb.io/loadBalancerIPs: 192.168.10.240
+
+  ports:
+    websecure:
+      expose:
+        default: false
+      http:
+        tls:
+          enabled: false
+
+  additionalArguments:
+    - "--api.insecure=true"
+
+  ingressRoute:
+    dashboard:
+      enabled: true
+      matchRule: Host(`traefik.mumla.ir`)
+      entryPoints:
+        - web
+      middlewares: []
+
+  metrics:
+    prometheus:
+      serviceMonitor:
+        enabled: true
+        interval: 30s

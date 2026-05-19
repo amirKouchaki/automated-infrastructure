@@ -1,0 +1,10 @@
+apiVersion: v2
+name: metallb-platform
+description: MetalLB platform wrapper chart
+type: application
+version: 0.1.0
+
+dependencies:
+  - name: metallb
+    version: "0.15.3"
+    repository: https://metallb.helm.mumla.ir

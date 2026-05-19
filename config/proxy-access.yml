@@ -17,12 +17,20 @@ proxy_access:
     mirrors-only:
       allow_endpoints:
         - nexus.apt
+        - nexus.pip
         - nexus.docker
         - nexus.quay
         - nexus.k8s
         - nexus.ghcr
         - nexus.kubespray-files
+        - nexus.argocd
         - nexus.cilium
+        - nexus.openebs
+        - nexus.prometheus-community
+        - nexus.hashicorp
+        - nexus.traefik
+        - nexus.external-secrets
+        - nexus.metallb
 
   # Bindings are internal-only. They do not alter DMZ policy.
   # Match keys can include any of: vms, groups, vlans.

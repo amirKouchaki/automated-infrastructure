@@ -1,0 +1,10 @@
+apiVersion: v2
+name: argocd-platform
+description: Self-managed Argo CD and platform application orchestration
+type: application
+version: 0.1.0
+
+dependencies:
+  - name: argo-cd
+    version: "9.5.13"
+    repository: https://argocd.helm.mumla.ir

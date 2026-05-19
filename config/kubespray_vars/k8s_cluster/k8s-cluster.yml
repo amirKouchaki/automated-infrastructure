@@ -18,6 +18,10 @@ kube_api_anonymous_auth: true
 
 kube_version: 1.35.4
 
+ipv4_stack: true
+ipv6_stack: false
+enable_dual_stack_networks: false
+
 # Where the binaries will be downloaded.
 # Note: ensure that you've enough disk space (about 1G)
 local_release_dir: "/tmp/releases"

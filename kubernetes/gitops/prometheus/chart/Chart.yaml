@@ -1,0 +1,10 @@
+apiVersion: v2
+name: prometheus-platform
+description: Prometheus monitoring platform wrapper chart
+type: application
+version: 0.1.0
+
+dependencies:
+  - name: kube-prometheus-stack
+    version: "85.1.2"
+    repository: https://prometheus-community.helm.mumla.ir

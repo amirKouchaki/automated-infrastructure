@@ -7,6 +7,9 @@ defaults:
   ssh_keys:
     - ${SSH_PUBLIC_KEY}
   bootstrap_dns_servers: ${BOOTSTRAP_DNS_SERVERS:-1.1.1.1,8.8.8.8}
+  client_apt_mirror_uri: "@{endpoint:nexus.apt.url}"
+  client_docker_mirror_uri: "@{endpoint:nexus.docker.url}"
+  client_pip_index_url: "@{endpoint:nexus.pip.url}/simple"
   data_dir_suffix: _data
   disks:
     local-lvm:

@@ -22,6 +22,10 @@ generated/**
 !generated/
 !generated/README.md
 
+# Helm dependency archives
+**/chart/Chart.lock
+**/chart/charts/
+
 # Ansible runtime artifacts
 .ansible/
 .venv-ansible/

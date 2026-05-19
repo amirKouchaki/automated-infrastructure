@@ -52,6 +52,17 @@ vms:
                   cert_resolver: letsencrypt
                   service_url: http://registry.homelab.arpa:8081
                   add_prefix: /repository/apt-arvan-proxy #TODO: LATER should change to apt-proxy
+            - name: pip
+              target_port: 8081
+              local_fqdn: pip.homelab.arpa
+              public_fqdn: pip.${PUBLIC_DOMAIN:-example.com}
+              params:
+                traefik:
+                  entry_points: [websecure]
+                  tls: true
+                  cert_resolver: letsencrypt
+                  service_url: http://registry.homelab.arpa:8081
+                  add_prefix: /repository/pip-proxy
             - name: kubespray-files
               target_port: 8081
               local_fqdn: kubespray-files.homelab.arpa
@@ -72,6 +83,76 @@ vms:
                   tls: true
                   cert_resolver: letsencrypt
                   add_prefix: /repository/helm-proxy-cilium
+            - name: argocd
+              target_port: 8081
+              local_fqdn: argocd-helm.homelab.arpa
+              public_fqdn: argocd.${HELM_PUBLIC_DOMAIN:-helm.example.com}
+              params:
+                traefik:
+                  entry_points: [websecure]
+                  tls: true
+                  cert_resolver: letsencrypt
+                  add_prefix: /repository/helm-proxy-argocd
+            - name: openebs
+              target_port: 8081
+              local_fqdn: openebs-helm.homelab.arpa
+              public_fqdn: openebs.${HELM_PUBLIC_DOMAIN:-helm.example.com}
+              params:
+                traefik:
+                  entry_points: [websecure]
+                  tls: true
+                  cert_resolver: letsencrypt
+                  add_prefix: /repository/helm-proxy-openebs
+            - name: prometheus-community
+              target_port: 8081
+              local_fqdn: prometheus-community-helm.homelab.arpa
+              public_fqdn: prometheus-community.${HELM_PUBLIC_DOMAIN:-helm.example.com}
+              params:
+                traefik:
+                  entry_points: [websecure]
+                  tls: true
+                  cert_resolver: letsencrypt
+                  add_prefix: /repository/helm-proxy-prometheus-community
+            - name: hashicorp
+              target_port: 8081
+              local_fqdn: hashicorp-helm.homelab.arpa
+              public_fqdn: hashicorp.${HELM_PUBLIC_DOMAIN:-helm.example.com}
+              params:
+                traefik:
+                  entry_points: [websecure]
+                  tls: true
+                  cert_resolver: letsencrypt
+                  add_prefix: /repository/helm-proxy-hashicorp
+            - name: traefik
+              target_port: 8081
+              local_fqdn: traefik-helm.homelab.arpa
+              public_fqdn: traefik.${HELM_PUBLIC_DOMAIN:-helm.example.com}
+              params:
+                traefik:
+                  entry_points: [websecure]
+                  tls: true
+                  cert_resolver: letsencrypt
+                  add_prefix: /repository/helm-proxy-traefik
+            - name: external-secrets
+              target_port: 8081
+              local_fqdn: external-secrets-helm.homelab.arpa
+              public_fqdn: external-secrets.${HELM_PUBLIC_DOMAIN:-helm.example.com}
+              params:
+                traefik:
+                  entry_points: [websecure]
+                  tls: true
+                  cert_resolver: letsencrypt
+                  add_prefix: /repository/helm-proxy-external-secrets
+            - name: metallb
+              target_port: 8081
+              local_fqdn: metallb-helm.homelab.arpa
+              public_fqdn: metallb.${HELM_PUBLIC_DOMAIN:-helm.example.com}
+              params:
+                traefik:
+                  entry_points: [websecure]
+                  tls: true
+                  cert_resolver: letsencrypt
+                  add_prefix: /repository/helm-proxy-metallb
             - name: docker
               target_port: 5000
               local_fqdn: docker.homelab.arpa
@@ -113,7 +194,7 @@ vms:
       vmid_offset: 2
       host_offset: 4
       cpu: 4
-      memory: 6144
+      memory: 8192
       main_disk_size: 60
       disk_profiles:
         efi: vm-drives

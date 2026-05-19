@@ -16,11 +16,13 @@
 #  13) make proxy-services
 #  14) make nexus-config
 #  15) make gitlab-config
-#  16) make bootstrap-clients
-#  17) make prepare-kubespray-install (optional)
-#  18) make prepare-kubespray-files (optional)
-#  19) make kubespray-venv (once, before kubespray-install)
-#  20) make kubespray-install
+#  16) make gitops-sync
+#  17) make bootstrap-clients
+#  18) make prepare-kubespray-install (optional)
+#  19) make prepare-kubespray-files (optional)
+#  20) make kubespray-venv (once, before kubespray-install)
+#  21) make kubespray-install
+#  22) make gitops-bootstrap
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
@@ -53,11 +55,13 @@ help:
 	@echo " 13) make proxy-services"
 	@echo " 14) make nexus-config"
 	@echo " 15) make gitlab-config"
-	@echo " 16) make bootstrap-clients"
-	@echo " 17) make prepare-kubespray-install (optional)"
-	@echo " 18) make prepare-kubespray-files (optional)"
-	@echo " 19) make kubespray-venv (once, before kubespray-install)"
-	@echo " 20) make kubespray-install"
+	@echo " 16) make gitops-sync"
+	@echo " 17) make bootstrap-clients"
+	@echo " 18) make prepare-kubespray-install (optional)"
+	@echo " 19) make prepare-kubespray-files (optional)"
+	@echo " 20) make kubespray-venv (once, before kubespray-install)"
+	@echo " 21) make kubespray-install"
+	@echo " 22) make gitops-bootstrap"
 	@echo ""
 	@echo "Setup:"
 	@echo "  setup                Create local venv + install Python deps + collections"
@@ -79,6 +83,10 @@ help:
 	@echo "  gitlab-config        Phase 06: configure GitLab provider skeleton (plan + confirmation prompt)"
 	@echo "  terraform-init-all   Render + terraform init for all discovered phase roots under terraform/"
 	@echo "  manual-router-checkpoint  Print first-time router bootstrap reminder"
+	@echo ""
+	@echo "GitOps targets:"
+	@echo "  gitops-sync          Publish local GitOps project directories to GitLab"
+	@echo "  gitops-bootstrap     Install Argo CD once and hand off to self-managed GitOps"
 	@echo ""
 	@echo "Ansible phase targets (human-readable):"
 	@echo "  bootstrap-seed       Apply common/docker roles on core Linux hosts only"
@@ -118,7 +126,8 @@ venv-install: venv-create
 # Install required Ansible collections into project-local path.
 venv-collections: venv-install
 	mkdir -p $(ANSIBLE_COLLECTIONS_PATH)
-	ANSIBLE_COLLECTIONS_PATH=$(ANSIBLE_COLLECTIONS_PATH) $(ANSIBLE_GALAXY) collection install -r ansible/requirements.yml -p $(ANSIBLE_COLLECTIONS_PATH)
+	mkdir -p .ansible/tmp
+	ANSIBLE_LOCAL_TEMP=$(CURDIR)/.ansible/tmp ANSIBLE_COLLECTIONS_PATH=$(ANSIBLE_COLLECTIONS_PATH) $(ANSIBLE_GALAXY) collection install -r ansible/requirements.yml -p $(ANSIBLE_COLLECTIONS_PATH)
 
 .PHONY: venv
 venv: venv-install venv-collections
@@ -178,6 +187,11 @@ nexus-config:
 # Phase 06: configure GitLab through the Terraform provider.
 gitlab-config:
 	./scripts/run-phase.sh gitlab-config
+
+.PHONY: gitops-sync
+# Publish local GitOps project directories to GitLab.
+gitops-sync:
+	./scripts/run-phase.sh gitops-sync
 
 .PHONY: terraform-init-all
 # Render config and initialize all terraform phase roots discovered under terraform/.
@@ -240,6 +254,11 @@ prepare-kubespray-files:
 # Generate Kubespray install inventory and run Kubespray cluster.yml.
 kubespray-install:
 	./scripts/run-phase.sh kubespray-install
+
+.PHONY: gitops-bootstrap
+# Bootstrap Argo CD once, then apply its self-management Application.
+gitops-bootstrap:
+	./scripts/run-phase.sh gitops-bootstrap
 
 .PHONY: ansible
 # Run services/proxy/repo config/client sequence in strict order.

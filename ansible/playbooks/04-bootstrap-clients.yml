@@ -9,11 +9,18 @@
           - client_apt_mirror_uri is defined
           - client_apt_mirror_uri | string | length > 0
         fail_msg: "client_apt_mirror_uri must be defined from generated group vars."
+    - name: Ensure rendered client pip index URL is available
+      ansible.builtin.assert:
+        that:
+          - client_pip_index_url is defined
+          - client_pip_index_url | string | length > 0
+        fail_msg: "client_pip_index_url must be defined from generated group vars."
 
   roles:
     - role: common
       vars:
         common_apt_mirror_uri: "{{ client_apt_mirror_uri }}"
+        common_pip_index_url: "{{ client_pip_index_url }}"
 
 - name: Bootstrap non-k8s non-proxy client hosts with docker role
   hosts: "linux_servers:!core:!k8s_cluster"

@@ -1,0 +1,22 @@
+---
+- name: Create remote Ansible Python virtualenv
+  ansible.builtin.command:
+    cmd: "python3 -m venv {{ common_ansible_venv_path }}"
+    creates: "{{ common_ansible_venv_path }}/bin/python"
+
+- name: Upgrade remote Ansible virtualenv packaging tools
+  ansible.builtin.pip:
+    name:
+      - pip
+      - setuptools
+      - wheel
+    state: latest
+    virtualenv: "{{ common_ansible_venv_path }}"
+    virtualenv_command: "python3 -m venv"
+
+- name: Install remote Ansible module Python dependencies
+  ansible.builtin.pip:
+    name: "{{ common_ansible_venv_packages }}"
+    state: present
+    virtualenv: "{{ common_ansible_venv_path }}"
+    virtualenv_command: "python3 -m venv"

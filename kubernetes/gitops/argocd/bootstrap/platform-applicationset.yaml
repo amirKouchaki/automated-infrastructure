@@ -1,0 +1,74 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: platform-gitops
+  namespace: argocd
+spec:
+  generators:
+    - list:
+        elements:
+          - name: metallb
+            namespace: metallb-system
+            repoURL: https://gitlab.mumla.ir/platform-gitops/metallb.git
+            wave: "10"
+          - name: traefik
+            namespace: traefik
+            repoURL: https://gitlab.mumla.ir/platform-gitops/traefik.git
+            wave: "20"
+          # - name: openebs
+          #   namespace: openebs
+          #   repoURL: https://gitlab.mumla.ir/platform-gitops/openebs.git
+          #   wave: "20"
+          # - name: prometheus
+          #   namespace: monitoring
+          #   repoURL: https://gitlab.mumla.ir/platform-gitops/prometheus.git
+          #   wave: "30"
+  strategy:
+    type: RollingSync
+    deletionOrder: Reverse
+    rollingSync:
+      steps:
+        - matchExpressions:
+            - key: platform/sync-wave
+              operator: In
+              values:
+                - "10"
+          maxUpdate: 100%
+        - matchExpressions:
+            - key: platform/sync-wave
+              operator: In
+              values:
+                - "20"
+          maxUpdate: 100%
+        - matchExpressions:
+            - key: platform/sync-wave
+              operator: In
+              values:
+                - "30"
+          maxUpdate: 100%
+  template:
+    metadata:
+      name: "{{name}}"
+      namespace: argocd
+      labels:
+        platform/sync-wave: "{{wave}}"
+      annotations:
+        argocd.argoproj.io/sync-wave: "{{wave}}"
+    spec:
+      project: default
+      source:
+        repoURL: "{{repoURL}}"
+        targetRevision: main
+        path: chart
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: "{{namespace}}"
+      syncPolicy:
+        syncOptions:
+          - CreateNamespace=true
+        retry:
+          limit: 10
+          backoff:
+            duration: 10s
+            factor: 2
+            maxDuration: 5m

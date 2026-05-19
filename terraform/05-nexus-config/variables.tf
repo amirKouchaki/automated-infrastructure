@@ -45,6 +45,24 @@ variable "apt_distribution" {
   type = string
 }
 
+variable "pip_proxy_repository_name" {
+  type = string
+
+  validation {
+    condition     = can(regex("^[a-z0-9]+(?:-[a-z0-9]+)*$", var.pip_proxy_repository_name))
+    error_message = "pip_proxy_repository_name must be kebab-case (lowercase letters, numbers, hyphens)."
+  }
+}
+
+variable "pip_proxy_remote_url" {
+  type = string
+
+  validation {
+    condition     = can(regex("^https?://", var.pip_proxy_remote_url))
+    error_message = "pip_proxy_remote_url must start with http:// or https://."
+  }
+}
+
 variable "raw_hosted_repositories" {
   type = list(string)
 

@@ -1,0 +1,10 @@
+apiVersion: v2
+name: openebs-platform
+description: OpenEBS local storage platform wrapper chart
+type: application
+version: 0.1.0
+
+dependencies:
+  - name: openebs
+    version: "4.4.0"
+    repository: https://openebs.helm.mumla.ir

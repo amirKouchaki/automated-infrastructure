@@ -1,0 +1,54 @@
+- name: Install Prometheus Operator CRDs only
+  kubernetes.core.helm:
+    kubeconfig: "{{ argocd_gitops_bootstrap_kubeconfig }}"
+    name: "{{ argocd_gitops_bootstrap_prometheus_crds_release_name }}"
+    chart_ref: "{{ argocd_gitops_bootstrap_prometheus_crds_chart_ref }}"
+    chart_version: "{{ argocd_gitops_bootstrap_prometheus_crds_chart_version }}"
+    release_namespace: "{{ argocd_gitops_bootstrap_prometheus_crds_namespace }}"
+    create_namespace: false
+    update_repo_cache: true
+    wait: true
+
+- name: Render Traefik CRDs
+  kubernetes.core.helm_template:
+    chart_ref: "{{ argocd_gitops_bootstrap_traefik_crds_chart_ref }}"
+    chart_version: "{{ argocd_gitops_bootstrap_traefik_crds_chart_version }}"
+    include_crds: true
+    release_name: traefik-crds
+    release_namespace: kube-system
+    update_repo_cache: true
+  register: argocd_gitops_bootstrap_traefik_crds_template
+  changed_when: false
+
+- name: Select Traefik CRDs
+  ansible.builtin.set_fact:
+    argocd_gitops_bootstrap_traefik_crds: >-
+      {{
+        argocd_gitops_bootstrap_traefik_crds_template.stdout
+        | from_yaml_all
+        | reject('none')
+        | selectattr('kind', 'equalto', 'CustomResourceDefinition')
+        | list
+      }}
+  changed_when: false
+
+- name: Verify Traefik CRDs were rendered
+  ansible.builtin.assert:
+    that:
+      - argocd_gitops_bootstrap_traefik_crds | length > 0
+    fail_msg: "No Traefik CRDs were rendered from {{ argocd_gitops_bootstrap_traefik_crds_chart_ref }}."
+
+- name: Apply Traefik CRDs
+  kubernetes.core.k8s:
+    kubeconfig: "{{ argocd_gitops_bootstrap_kubeconfig }}"
+    state: present
+    definition: "{{ argocd_gitops_bootstrap_traefik_crds }}"
+    apply: true
+    server_side_apply:
+      field_manager: argocd-gitops-bootstrap
+      force_conflicts: true
+    wait: true
+    wait_condition:
+      type: Established
+      status: "True"
+    wait_timeout: 120

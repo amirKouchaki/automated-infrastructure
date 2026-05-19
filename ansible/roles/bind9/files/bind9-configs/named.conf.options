@@ -4,9 +4,11 @@ options {
 
 	 // TODO: Make forwarders variable-driven (role vars/rendered config) instead of hardcoded values.
 	 forwarders {
-		178.22.122.101;
-		217.218.127.127;
-		185.51.200.1;
+		//178.22.122.101;
+		//217.218.127.127;
+		//217.218.155.155
+		//185.51.200.1;
+		5.200.200.200;
 	 };
 
 	allow-query { any; };

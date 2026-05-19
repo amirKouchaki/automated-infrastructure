@@ -18,11 +18,14 @@
 14. Deploy core services (bind9+nexus+gitlab): `make core-services`.
 15. Deploy reverse proxies (Traefik role): `make proxy-services`.
 16. Configure Nexus repositories through rendered Nexus UI endpoint: `make nexus-config`.
-17. Bootstrap remaining non-core Linux hosts to use bind9+nexus mirrors: `make bootstrap-clients`.
-18. Optional Kubespray install inventory preparation: `make prepare-kubespray-install`.
-19. Optional Kubespray offline file preparation and mirror sync: `make prepare-kubespray-files`.
-20. Optional Kubespray tooling setup: `make kubespray-venv`.
-21. Optional Kubernetes install: `make kubespray-install`.
+17. Configure GitLab groups/projects and Argo CD read credentials: `make gitlab-config`.
+18. Publish local GitOps project directories to GitLab: `make gitops-sync`.
+19. Bootstrap remaining non-core Linux hosts to use bind9+nexus mirrors: `make bootstrap-clients`.
+20. Optional Kubespray install inventory preparation: `make prepare-kubespray-install`.
+21. Optional Kubespray offline file preparation and mirror sync: `make prepare-kubespray-files`.
+22. Optional Kubespray tooling setup: `make kubespray-venv`.
+23. Optional Kubernetes install: `make kubespray-install`.
+24. Bootstrap self-managed Argo CD GitOps: `make gitops-bootstrap`.
 
 ## Phase Targets and Meaning
 
@@ -33,6 +36,8 @@ Terraform targets:
 - `make core-vms`: Phase 03, creates Linux VMs where `is_core: true` (`terraform plan` + confirmation prompt before apply). Core `reverse_proxy` VMs receive bind9 DNS via per-VM cloud-init override in this phase.
 - `make segmented-vms`: Phase 04, creates Linux VMs where `is_core: false` (`terraform plan` + confirmation prompt before apply).
 - `make nexus-config`: Phase 05, configures Nexus apt/docker/raw repositories and connectors (`terraform plan` + confirmation prompt before apply).
+- `make gitlab-config`: Phase 06, configures GitLab managed groups/projects and writes generated Argo CD read credentials.
+- `make gitops-sync`: publishes each declared local GitOps project under `gitlab.gitops.source_path` to GitLab `main`.
 - `make terraform-init-all`: renders config and initializes all discovered Terraform phase roots in sorted phase order.
 
 Ansible targets:
@@ -45,6 +50,7 @@ Ansible targets:
 - `make prepare-kubespray-files`: runs `scripts/prepare_kubespray_files.py` to generate `files.list` and mirror missing files to Nexus raw repo via SSH on Nexus host.
 - `make kubespray-venv`: creates `.venv-kubespray` and installs the vendored Kubespray Python requirements.
 - `make kubespray-install`: regenerates the install inventory, then runs Kubespray `cluster.yml` with `generated/kubespray/install/hosts.yaml`.
+- `make gitops-bootstrap`: installs Argo CD once with Helm, applies generated GitLab group repo credentials, then applies the `argocd` Application so Argo CD manages itself.
 
 ## Notes
 
@@ -53,6 +59,11 @@ Ansible targets:
 - `router-config` now requires L2TP env values for policy routing: `L2TP_SERVER`, `L2TP_USER`, `L2TP_PASSWORD`, `L2TP_SHARED_SECRET`.
 - `router-config` requires WireGuard admin key pair env values; generate and write them with `make key-generate` (prompted before overwrite).
 - `nexus-config` requires `NEXUS_ADMIN_PASSWORD` and optional `NEXUS_ADMIN_USERNAME` in `.env`.
+- `gitops-bootstrap` requires the generated Argo CD GitLab credentials from `make gitlab-config`.
+- `gitops-sync` requires `GITLAB_TERRAFORM_TOKEN` and pushes GitLab `main` branches from local `kubernetes/gitops/<project>` directories.
+- `gitops-sync` uses generated scratch clones under `generated/gitops-sync/`; those clones may contain the GitLab token in their remote URLs.
+- `gitops-bootstrap` installs role-default CRDs before installing Argo CD.
+- `gitops-bootstrap` installs Argo CD from the configured GitOps `argocd` project wrapper chart, then applies the raw self-management Application fetched from GitLab.
 - `prepare-kubespray-install` requires valid `config/kubespray-config.yml` mappings and existing static files in `config/kubespray_vars/{all,k8s_cluster}/`.
 - `prepare-kubespray-files` requires `NEXUS_ADMIN_PASSWORD` (and optionally `NEXUS_ADMIN_USERNAME`) for Nexus upload authentication.
 - WireGuard endpoint is fixed to `routeros.static_host_ip` and port is fixed to `51820`.
@@ -71,3 +82,5 @@ Ansible targets:
 - VM phase routing is automatic: `is_core: true` goes to `core-vms`, `is_core: false` goes to `segmented-vms`.
 - Use the descriptive Makefile targets (`make router-vm`, `make core-services`, etc.) as the primary execution interface.
 - Generated artifacts are gitignored and must be rebuilt, not committed.
+- GitOps projects are explicit in `config/app.yaml` (`gitlab.gitops.projects`); `gitops-sync` publishes exactly those local project directories.
+- Argo CD bootstrap credentials are generated under `generated/argocd/` by `make gitlab-config` and consumed by `make gitops-bootstrap`.

@@ -1,0 +1,9 @@
+- name: Configure Prometheus Operator CRD Helm repository
+  kubernetes.core.helm_repository:
+    name: "{{ argocd_gitops_bootstrap_prometheus_crds_repository_name }}"
+    repo_url: "{{ argocd_gitops_bootstrap_prometheus_crds_repository_url }}"
+
+- name: Configure Traefik CRD Helm repository
+  kubernetes.core.helm_repository:
+    name: "{{ argocd_gitops_bootstrap_traefik_crds_repository_name }}"
+    repo_url: "{{ argocd_gitops_bootstrap_traefik_crds_repository_url }}"

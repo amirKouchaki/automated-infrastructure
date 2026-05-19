@@ -1,0 +1,11 @@
+metallb:
+  controller:
+    image:
+      repository: quay.mumla.ir/metallb/controller
+
+  speaker:
+    image:
+      repository: quay.mumla.ir/metallb/speaker
+
+  frrk8s:
+    enabled: false

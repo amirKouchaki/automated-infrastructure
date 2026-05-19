@@ -4,6 +4,7 @@
 
 - Configure Nexus repositories used by homelab clients:
   - APT proxy (upstream Arvan Ubuntu mirror)
+  - PyPI/pip proxy (upstream IranServer PyPI mirror)
   - Multiple Docker proxy repositories (for example docker/quay/k8s/ghcr)
   - Multiple Helm proxy repositories (for example Cilium)
   - Raw hosted repositories (for example Kubespray offline file mirror)
@@ -22,6 +23,7 @@
   - In this repository flow, `nexus_url` is rendered from Nexus UI endpoint hostname (for example `https://registry.example.com`), not direct VM IP.
 - APT repository name/upstream/distribution
   - `distribution` is rendered from `NEXUS_APT_DISTRIBUTION` (via `config/app.yaml`), default `noble`.
+- PyPI/pip repository name/upstream
 - Docker proxy list (`docker_proxies`) with:
   - `name`
   - `http_port`
@@ -34,6 +36,7 @@
   - `repository_name`
   - `remote_url`
   - Helm repository naming default is `helm-proxy-<name>`.
+- The `argocd` Helm proxy backs the Argo CD GitOps bootstrap Helm repository URL.
   - The matching Nexus endpoint in `config/vms.yaml` must be `nexus.<name>` and route to `/repository/<repository_name>`.
 - Raw hosted repository list (`raw_hosted_repositories`) with kebab-case names.
   - These values are rendered from `config/app.yaml` (`nexus.raw_hosted_repositories`) into generated tfvars.
@@ -46,6 +49,7 @@
 
 - Phase status and repository naming outputs for downstream operator visibility:
   - APT proxy repository name
+  - PyPI/pip proxy repository name
   - Docker proxy repository names/ports
   - Helm proxy repository names
   - Raw hosted repository names

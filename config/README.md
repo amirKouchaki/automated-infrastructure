@@ -30,13 +30,22 @@ Kubespray static vars source:
 - `config/kubespray_vars/k8s_cluster/`
 
 Common environment-driven settings:
+
 - `PUBLIC_DOMAIN` (base public domain, for example `example.com`)
 - `HELM_PUBLIC_DOMAIN` (base Helm public domain, for example `helm.example.com`)
 - `DNS_ZONES` (comma-separated DNS zones, for example `example.com,helm.example.com,homelab.arpa`)
 - `BOOTSTRAP_DNS_SERVERS` (optional operator override for core VM cloud-init public DNS resolvers; fallback is defined only in `defaults.bootstrap_dns_servers`)
 - `NEXUS_APT_DISTRIBUTION` (APT distribution codename, for example `noble`)
 
+Client mirror policy:
+
+- `defaults.yaml` `defaults.client_apt_mirror_uri`: APT mirror URI used by client bootstrap; typically `@{endpoint:nexus.apt.url}`.
+- `defaults.yaml` `defaults.client_docker_mirror_uri`: Docker registry mirror URI used by client bootstrap; typically `@{endpoint:nexus.docker.url}`.
+- `defaults.yaml` `defaults.client_pip_index_url`: pip index URL used by client bootstrap; typically `@{endpoint:nexus.pip.url}/simple`.
+- These values are explicit config fields and may use endpoint transform tokens.
+
 Core DNS policy:
+
 - During `make core-vms`, render injects per-VM DNS override for core hosts in `reverse_proxy` group so they use bind9 DNS.
 - Other core hosts keep `BOOTSTRAP_DNS_SERVERS`.
 - No Ansible playbook mutates host resolver DNS afterward.
@@ -89,12 +98,31 @@ proxy_access:
 Nexus repository model:
 
 - `app.yaml` `nexus.apt_proxy`: managed APT proxy repository contract.
+- `app.yaml` `nexus.pip_proxy`: managed PyPI/pip proxy repository contract.
+  - The matching enabled Nexus endpoint must be `nexus.pip` and use `params.traefik.add_prefix: /repository/<repository_name>`.
 - `app.yaml` `nexus.docker_proxies`: managed Docker proxy list contract.
 - `app.yaml` `nexus.helm_proxies`: managed Helm proxy list contract.
   - `name` is the public endpoint ref suffix (`nexus.<name>`).
   - `repository_name` defaults to `helm-proxy-<name>` when omitted.
   - A matching enabled Nexus endpoint must use `params.traefik.add_prefix: /repository/<repository_name>`.
 - `app.yaml` `nexus.raw_hosted_repositories`: managed raw hosted repository names (kebab-case).
+
+GitOps project model:
+
+- `app.yaml` `gitlab.gitops.project_group_id` selects the GitLab group where GitOps projects are created.
+- `app.yaml` `gitlab.gitops.bootstrap.revision` selects the Git revision used by the bootstrap self-management Application.
+- `app.yaml` `gitlab.gitops.bootstrap.argocd_project_name` selects which declared GitOps project contains the self-managed Argo CD chart.
+- `app.yaml` `gitlab.gitops.bootstrap.argocd_chart_path` selects the chart path inside that project.
+- `app.yaml` `gitlab.gitops.bootstrap.argocd_application_manifest_path` selects the raw Application manifest path inside that project.
+- `app.yaml` `gitlab.gitops.bootstrap.platform_applicationset_manifest_path` selects the raw ApplicationSet manifest path inside that project.
+- `app.yaml` `gitlab.gitops.bootstrap.argocd_repo_creds_secret_name` selects the Argo CD repo-creds Secret name.
+- `app.yaml` `gitlab.gitops.bootstrap.prometheus_crds_repository_url` selects the Helm repository URL used for Prometheus Operator CRDs; typically `@{endpoint:nexus.prometheus-community.url}`.
+- `app.yaml` `gitlab.gitops.bootstrap.traefik_crds_repository_url` selects the Helm repository URL used for Traefik CRDs; typically `@{endpoint:nexus.traefik.url}`.
+- `app.yaml` `gitlab.gitops.projects` is the explicit ordered list of GitOps project names.
+- `app.yaml` `gitlab.gitops.source_path` is still validated as the local source root, and each listed project must have a matching child directory.
+- `make gitops-sync` reads this declaration directly from `app.yaml` and pushes local project contents to GitLab `main`.
+- Placeholder directories are intentionally ignored unless they are listed in `gitlab.gitops.projects`.
+- Current projects are declared directly under `platform-gitops`.
 
 Kubespray offline files model:
 
@@ -130,6 +158,18 @@ Config transform model:
   - `@{endpoint:<service>.<endpoint>.traefik_service}` -> `params.traefik.service`
   - `@{endpoint:<service>.<endpoint>.traefik_service_url}` -> `params.traefik.service_url`
   - `@{endpoint:<service>.<endpoint>.traefik_add_prefix}` -> `params.traefik.add_prefix`
+- Current VM properties:
+  - `@{vm:<name>.ip}` -> VM IPv4 address
+- Current VLAN properties:
+  - `@{vlan:<name>.name}` -> VLAN name
+  - `@{vlan:<name>.tag}` -> VLAN tag number
+  - `@{vlan:<name>.id}` -> VLAN tag number
+  - `@{vlan:<name>.subnet}` -> VLAN subnet CIDR
+  - `@{vlan:<name>.cidr}` -> VLAN subnet CIDR
+  - `@{vlan:<name>.gateway}` -> VLAN gateway IP
+  - `@{vlan:<name>.gateway_cidr}` -> VLAN gateway CIDR
+  - `@{vlan:<name>.interface_name}` -> RouterOS VLAN interface name
+  - `@{vlan:<name>.group}` -> VLAN-derived Ansible group name
 - Transform rules build their own indexes using explicit selector projections. Selectors return flat rows with the matched raw value, source path, and only the fields the rule requested.
 
 Kubespray install prep mapping model:

@@ -101,6 +101,37 @@ resource "nexus_repository_apt_proxy" "apt_arvan_proxy" {
   depends_on = [terraform_data.validate_nexus_inputs]
 }
 
+resource "nexus_repository_pypi_proxy" "pip_proxy" {
+  name   = var.pip_proxy_repository_name
+  online = true
+
+  storage {
+    blob_store_name                = "default"
+    strict_content_type_validation = true
+  }
+
+  proxy {
+    remote_url       = var.pip_proxy_remote_url
+    content_max_age  = -1
+    metadata_max_age = 1440
+  }
+
+  negative_cache {
+    enabled = false
+    ttl     = 0
+  }
+
+  http_client {
+    blocked    = false
+    auto_block = false
+    connection {
+      use_trust_store = startswith(lower(var.pip_proxy_remote_url), "https://")
+    }
+  }
+
+  depends_on = [terraform_data.validate_nexus_inputs]
+}
+
 resource "nexus_security_anonymous" "anonymous_access" {
   enabled = true
   user_id = "anonymous"

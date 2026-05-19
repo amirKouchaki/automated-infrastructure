@@ -11,6 +11,12 @@
 # - @{endpoint:<service>.<endpoint>.url}        -> resolve as https://<public_fqdn>
 # - @{endpoint:<service>.<endpoint>.https_url}  -> resolve as https://<public_fqdn>
 # - @{endpoint:<service>.<endpoint>.http_url}   -> resolve as http://<public_fqdn>
+# Supported VM transform forms:
+# - @{vm:<name>.ip}                             -> resolve VM IPv4 address
+# Supported VLAN transform forms:
+# - @{vlan:<name>.tag}                          -> resolve VLAN tag number
+# - @{vlan:<name>.subnet}                       -> resolve VLAN subnet CIDR
+# - @{vlan:<name>.gateway}                      -> resolve VLAN gateway IP
 # - literal value                 -> use as-is (env interpolation ${...} works here)
 #
 # Important:
@@ -23,6 +29,8 @@
 kubespray_config:
   group_vars_overrides:
     all:
+      all.yml:
+        upstream_dns_servers: ["@{vm:bind9.ip}"]
       offline.yml:
         files_repo: "@{endpoint:nexus.kubespray-files.url}"
         ubuntu_repo: "@{endpoint:nexus.apt.url}"

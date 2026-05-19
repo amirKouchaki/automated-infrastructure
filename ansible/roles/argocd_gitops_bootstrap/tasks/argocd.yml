@@ -1,0 +1,91 @@
+- name: Create Argo CD namespace
+  kubernetes.core.k8s:
+    kubeconfig: "{{ argocd_gitops_bootstrap_kubeconfig }}"
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: "{{ argocd_gitops_bootstrap_namespace }}"
+
+- name: Update Argo CD GitOps checkout
+  ansible.builtin.git:
+    repo: "{{ argocd_gitops_bootstrap_sync_repo_url }}"
+    dest: "{{ argocd_gitops_bootstrap_checkout_path }}"
+    version: "{{ argocd_gitops_bootstrap_revision }}"
+    force: true
+    single_branch: true
+    depth: 1
+  environment:
+    GIT_CONFIG_COUNT: "1"
+    GIT_CONFIG_KEY_0: http.extraHeader
+    GIT_CONFIG_VALUE_0: "Authorization: {{ argocd_gitops_bootstrap_git_auth_header }}"
+  no_log: true
+
+- name: Install Argo CD from the GitOps wrapper chart
+  kubernetes.core.helm:
+    kubeconfig: "{{ argocd_gitops_bootstrap_kubeconfig }}"
+    name: "{{ argocd_gitops_bootstrap_release_name }}"
+    chart_ref: "{{ argocd_gitops_bootstrap_local_chart_path }}"
+    release_namespace: "{{ argocd_gitops_bootstrap_namespace }}"
+    create_namespace: true
+    dependency_update: true
+    wait: true
+    values: "{{ argocd_gitops_bootstrap_helm_values }}"
+
+- name: Apply Argo CD GitLab group repo credentials
+  kubernetes.core.k8s:
+    kubeconfig: "{{ argocd_gitops_bootstrap_kubeconfig }}"
+    state: present
+    definition: "{{ lookup('template', 'repo-creds-secret.yml.j2') | from_yaml }}"
+  no_log: true
+
+- name: Read Argo CD self-management Application manifest
+  ansible.builtin.slurp:
+    src: "{{ argocd_gitops_bootstrap_local_application_manifest_path }}"
+  register: argocd_gitops_bootstrap_application_manifest_file
+  no_log: true
+
+- name: Parse Argo CD self-management Application manifest
+  ansible.builtin.set_fact:
+    argocd_gitops_bootstrap_application_manifest: "{{ argocd_gitops_bootstrap_application_manifest_file.content | b64decode | from_yaml }}"
+
+- name: Verify Argo CD self-management Application manifest
+  ansible.builtin.assert:
+    that:
+      - argocd_gitops_bootstrap_application_manifest.kind == 'Application'
+      - argocd_gitops_bootstrap_application_manifest.metadata.name == argocd_gitops_bootstrap_release_name
+      - argocd_gitops_bootstrap_application_manifest.metadata.namespace == argocd_gitops_bootstrap_namespace
+      - argocd_gitops_bootstrap_application_manifest.spec.source.repoURL == argocd_gitops_bootstrap_sync_repo_url
+      - argocd_gitops_bootstrap_application_manifest.spec.source.path == argocd_gitops_bootstrap_chart_path
+      - argocd_gitops_bootstrap_application_manifest.spec.destination.namespace == argocd_gitops_bootstrap_namespace
+    fail_msg: "Argo CD self-management Application does not match the expected GitOps bootstrap target."
+
+- name: Apply Argo CD self-management Application
+  kubernetes.core.k8s:
+    kubeconfig: "{{ argocd_gitops_bootstrap_kubeconfig }}"
+    state: present
+    definition: "{{ argocd_gitops_bootstrap_application_manifest }}"
+
+- name: Read platform ApplicationSet manifest
+  ansible.builtin.slurp:
+    src: "{{ argocd_gitops_bootstrap_local_platform_applicationset_manifest_path }}"
+  register: argocd_gitops_bootstrap_platform_applicationset_manifest_file
+  no_log: true
+
+- name: Parse platform ApplicationSet manifest
+  ansible.builtin.set_fact:
+    argocd_gitops_bootstrap_platform_applicationset_manifest: "{{ argocd_gitops_bootstrap_platform_applicationset_manifest_file.content | b64decode | from_yaml }}"
+
+- name: Verify platform ApplicationSet manifest
+  ansible.builtin.assert:
+    that:
+      - argocd_gitops_bootstrap_platform_applicationset_manifest.kind == 'ApplicationSet'
+      - argocd_gitops_bootstrap_platform_applicationset_manifest.metadata.namespace == argocd_gitops_bootstrap_namespace
+    fail_msg: "Platform ApplicationSet manifest does not match the expected GitOps bootstrap target."
+
+- name: Apply platform ApplicationSet
+  kubernetes.core.k8s:
+    kubeconfig: "{{ argocd_gitops_bootstrap_kubeconfig }}"
+    state: present
+    definition: "{{ argocd_gitops_bootstrap_platform_applicationset_manifest }}"

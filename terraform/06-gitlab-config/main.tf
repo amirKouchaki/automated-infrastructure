@@ -81,6 +81,18 @@ resource "gitlab_project" "gitops" {
   depends_on = [terraform_data.gitops_config_validation]
 }
 
+data "gitlab_user" "gitops_platform_maintainer" {
+  username = var.gitops_platform_maintainer_username
+}
+
+resource "gitlab_group_membership" "gitops_platform_maintainer" {
+  group_id     = local.gitops_project_namespace_id
+  user_id      = data.gitlab_user.gitops_platform_maintainer.id
+  access_level = "maintainer"
+
+  depends_on = [terraform_data.gitops_config_validation]
+}
+
 resource "gitlab_group_deploy_token" "argocd_repo_read" {
   group    = local.gitops_project_namespace_id
   name     = var.argocd_deploy_token.name

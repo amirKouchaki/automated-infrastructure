@@ -1,0 +1,80 @@
+---
+- name: Preconfigure Kubernetes storage nodes
+  hosts: k8s_storage
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Apply storage node labels and taints
+      ansible.builtin.import_role:
+        name: argocd_gitops_bootstrap
+        tasks_from: preconfigure_kubernetes
+      delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+
+- name: Bootstrap Argo CD GitOps control plane
+  hosts: k8s_control_plane
+  become: true
+  gather_facts: false
+  vars:
+    argocd_gitops_bootstrap_repo_creds_file: "{{ playbook_dir }}/../../generated/argocd/gitlab-repo-creds.yml"
+  pre_tasks:
+    - name: Verify generated Argo CD GitLab repo credentials exist
+      ansible.builtin.stat:
+        path: "{{ argocd_gitops_bootstrap_repo_creds_file }}"
+      register: argocd_gitops_repo_creds_artifact
+      delegate_to: localhost
+      become: false
+
+    - name: Require generated Argo CD GitLab repo credentials before bootstrap
+      ansible.builtin.assert:
+        that:
+          - argocd_gitops_repo_creds_artifact.stat.exists
+          - argocd_gitops_repo_creds_artifact.stat.isreg
+        fail_msg: "Run make gitlab-config before make gitops-bootstrap."
+      delegate_to: localhost
+      become: false
+
+    - name: Read generated Argo CD GitLab repo credentials
+      ansible.builtin.include_vars:
+        file: "{{ argocd_gitops_bootstrap_repo_creds_file }}"
+        name: argocd_gitlab
+      no_log: true
+      delegate_to: localhost
+      become: false
+
+    - name: Verify required Argo CD GitLab repo credential values
+      ansible.builtin.assert:
+        that:
+          - argocd_gitlab.argocd_gitlab_repo_creds_url | length > 0
+          - argocd_gitlab.argocd_gitlab_deploy_username | length > 0
+          - argocd_gitlab.argocd_gitlab_deploy_token | length > 0
+        fail_msg: "Generated Argo CD GitLab repo credentials are incomplete; rerun make gitlab-config."
+      no_log: true
+
+    - name: Derive Argo CD bootstrap GitLab URLs
+      ansible.builtin.set_fact:
+        argocd_gitops_bootstrap_normalized_repo_creds_url: "{{ argocd_gitlab.argocd_gitlab_repo_creds_url | regex_replace('/+$', '') }}"
+        argocd_gitops_bootstrap_argocd_project_name: "{{ gitlab.gitops.bootstrap.argocd_project_name }}"
+        argocd_gitops_bootstrap_revision: "{{ gitlab.gitops.bootstrap.revision }}"
+        argocd_gitops_bootstrap_chart_path: "{{ gitlab.gitops.bootstrap.argocd_chart_path }}"
+        argocd_gitops_bootstrap_application_manifest_path: "{{ gitlab.gitops.bootstrap.argocd_application_manifest_path }}"
+        argocd_gitops_bootstrap_platform_applicationset_manifest_path: "{{ gitlab.gitops.bootstrap.platform_applicationset_manifest_path }}"
+
+    - name: Build Argo CD bootstrap sync targets
+      ansible.builtin.set_fact:
+        argocd_gitops_bootstrap_sync_repo_url: >-
+          {{ argocd_gitops_bootstrap_normalized_repo_creds_url }}/{{ argocd_gitops_bootstrap_argocd_project_name }}.git
+
+  roles:
+    - role: argocd_gitops_bootstrap
+      vars:
+        argocd_gitops_bootstrap_repo_creds_url: "{{ argocd_gitlab.argocd_gitlab_repo_creds_url }}"
+        argocd_gitops_bootstrap_deploy_username: "{{ argocd_gitlab.argocd_gitlab_deploy_username }}"
+        argocd_gitops_bootstrap_deploy_token: "{{ argocd_gitlab.argocd_gitlab_deploy_token }}"
+        argocd_gitops_bootstrap_sync_repo_url: "{{ argocd_gitops_bootstrap_sync_repo_url }}"
+        argocd_gitops_bootstrap_revision: "{{ argocd_gitops_bootstrap_revision }}"
+        argocd_gitops_bootstrap_chart_path: "{{ argocd_gitops_bootstrap_chart_path }}"
+        argocd_gitops_bootstrap_application_manifest_path: "{{ argocd_gitops_bootstrap_application_manifest_path }}"
+        argocd_gitops_bootstrap_platform_applicationset_manifest_path: "{{ argocd_gitops_bootstrap_platform_applicationset_manifest_path }}"
+        argocd_gitops_bootstrap_repo_creds_secret_name: "{{ gitlab.gitops.bootstrap.argocd_repo_creds_secret_name }}"
+        argocd_gitops_bootstrap_prometheus_crds_repository_url: "{{ gitlab.gitops.bootstrap.prometheus_crds_repository_url }}"
+        argocd_gitops_bootstrap_traefik_crds_repository_url: "{{ gitlab.gitops.bootstrap.traefik_crds_repository_url }}"

@@ -45,10 +45,12 @@ This repository provides a phased, idempotent homelab automation workflow built 
 14. Run `make core-services` (deploy `bind9` + `nexus` + `gitlab` service roles only).
 15. Run `make proxy-services` (apply `traefik` on reverse-proxy hosts and render Traefik routes for public endpoints defined in `config/vms.yaml`).
 16. Run `make nexus-config` (configure Nexus repositories through the rendered Nexus UI endpoint).
-17. Run `make bootstrap-clients` (switch non-core hosts to bind9+nexus mirrors).
-18. Optional: Run `make prepare-kubespray-install` (generate Kubespray install inventory under `generated/kubespray/install` from static vars + mapped endpoint overrides).
-19. Optional: Run `make prepare-kubespray-files` (generate Kubespray `files.list` and mirror files into configured Nexus raw hosted repo endpoint).
-20. Optional: Run `make kubespray-venv` once, then `make kubespray-install` to install Kubernetes with Kubespray.
+17. Run `make gitlab-config` (create GitLab managed groups/projects and generated Argo CD read credentials).
+18. Run `make gitops-sync` (force-publish local `kubernetes/gitops` projects to GitLab).
+19. Run `make bootstrap-clients` (switch non-core hosts to bind9+nexus mirrors).
+20. Optional: Run `make prepare-kubespray-install` (generate Kubespray install inventory under `generated/kubespray/install` from static vars + mapped endpoint overrides).
+21. Optional: Run `make prepare-kubespray-files` (generate Kubespray `files.list` and mirror files into configured Nexus raw hosted repo endpoint).
+22. Optional: Run `make kubespray-venv` once, then `make kubespray-install` to install Kubernetes with Kubespray.
 
 Router bootstrap note:
 
@@ -60,6 +62,7 @@ Router bootstrap note:
 - `router-config` requires L2TP policy-routing env values: `L2TP_SERVER`, `L2TP_USER`, `L2TP_PASSWORD`, `L2TP_SHARED_SECRET`.
 - `router-config` requires WireGuard admin key pair values (written by `make key-generate`).
 - `nexus-config` requires `NEXUS_ADMIN_PASSWORD` and optional `NEXUS_ADMIN_USERNAME` in `.env`.
+- `gitops-sync` requires `GITLAB_TERRAFORM_TOKEN`; it force-pushes GitLab `main` from local GitOps directories and may leave credentials in `generated/gitops-sync`.
 - WireGuard endpoint is always `routeros.static_host_ip` and port is fixed to `51820`.
 - Admin WireGuard subnet defaults are `10.80.0.1/24` (router) and `10.80.0.2/32` (peer).
 - Admin WireGuard client DNS is fixed to the `bind9` VM IP.
@@ -78,12 +81,14 @@ Router bootstrap note:
 - `make segmented-vms` runs Terraform phase 04.
 - `make bootstrap-seed` applies `common` + `docker` roles on core Linux hosts only.
 - `make core-services` deploys bind9+nexus+gitlab service roles only.
+- `make gitops-sync` force-publishes declared local GitOps projects to GitLab.
 - `make bootstrap-clients` bootstraps non-core Linux hosts with bind9+nexus mirrors.
 - `make proxy-services` applies `traefik` role on reverse-proxy hosts.
 - `make prepare-kubespray-install` prepares Kubespray install inventory from `config/kubespray_vars` and `config/kubespray-config.yml`.
 - `make prepare-kubespray-files` generates Kubespray offline `files.list` and mirrors files to the config-defined Nexus raw endpoint.
 - `make kubespray-venv` creates an isolated Kubespray Python environment from the vendored Kubespray requirements.
 - `make kubespray-install` regenerates the Kubespray install inventory and runs Kubespray `cluster.yml`.
+- `make gitops-bootstrap` installs bootstrap CRDs, installs Argo CD once, and applies the self-management Application.
 - `make ansible` runs service sequencing in strict order (`bootstrap-seed -> core-services -> proxy-services -> nexus-config -> bootstrap-clients`).
 - `make all` runs `validate + render`.
 - `make key-generate` generates and writes stable WireGuard server/client key pairs into `.env`.

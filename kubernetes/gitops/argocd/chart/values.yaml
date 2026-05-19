@@ -1,0 +1,45 @@
+argo-cd:
+  global:
+    domain: argocd.mumla.ir
+    image:
+      repository: quay.mumla.ir/argoproj/argocd
+
+  configs:
+    cm:
+      url: https://argocd.mumla.ir
+    params:
+      server.insecure: true
+      applicationsetcontroller.enable.progressive.syncs: "true"
+
+  controller:
+    metrics:
+      enabled: true
+      serviceMonitor:
+        enabled: true
+
+  server:
+    metrics:
+      enabled: true
+      serviceMonitor:
+        enabled: true
+
+  repoServer:
+    metrics:
+      enabled: true
+      serviceMonitor:
+        enabled: true
+
+  applicationSet:
+    metrics:
+      enabled: true
+      serviceMonitor:
+        enabled: true
+
+  dex:
+    enabled: false
+    image:
+      repository: ghcr.mumla.ir/dexidp/dex
+
+  redis:
+    image:
+      repository: docker.mumla.ir/redis

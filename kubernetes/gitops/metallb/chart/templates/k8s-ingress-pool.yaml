@@ -1,0 +1,25 @@
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata:
+  name: k8s-ingress
+  namespace: {{ .Release.Namespace }}
+spec:
+  addresses:
+    - 192.168.10.240/32
+  autoAssign: false
+---
+apiVersion: metallb.io/v1beta1
+kind: L2Advertisement
+metadata:
+  name: k8s-ingress
+  namespace: {{ .Release.Namespace }}
+spec:
+  ipAddressPools:
+    - k8s-ingress
+  nodeSelectors:
+    - matchExpressions:
+        - key: kubernetes.io/hostname
+          operator: In
+          values:
+            - k8s-worker-1
+            - k8s-worker-2

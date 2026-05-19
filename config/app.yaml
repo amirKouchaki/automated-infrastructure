@@ -23,6 +23,9 @@ nexus:
     repository_name: apt-arvan-proxy
     remote_url: http://mirror.arvancloud.ir/ubuntu
     distribution: ${NEXUS_APT_DISTRIBUTION:-noble}
+  pip_proxy:
+    repository_name: pip-proxy
+    remote_url: https://pypi.iranserver.com/repository/pypi
   raw_hosted_repositories:
     - kubespray-files
   docker_proxies:
@@ -43,8 +46,22 @@ nexus:
       index_type: REGISTRY
       remote_url: https://ghcr.mecan.ir
   helm_proxies:
+    - name: argocd
+      remote_url: https://argoproj.github.io/argo-helm
     - name: cilium
       remote_url: https://helm.cilium.io/
+    - name: openebs
+      remote_url: https://openebs.github.io/openebs
+    - name: prometheus-community
+      remote_url: https://prometheus-community.github.io/helm-charts
+    - name: hashicorp
+      remote_url: https://helm.releases.hashicorp.com
+    - name: traefik
+      remote_url: https://traefik.github.io/charts
+    - name: external-secrets
+      remote_url: https://charts.external-secrets.io
+    - name: metallb
+      remote_url: https://metallb.github.io/metallb
 
 gitlab:
   # managed_groups is an ordered declaration of GitLab groups Terraform should create.
@@ -53,17 +70,10 @@ gitlab:
   # Top-level group paths share GitLab's namespace with usernames; do not reuse
   # gitlab.gitops.username or another existing user/project path.
   # parent_id points to another managed_groups[].id.
-  # Example: id=gitops-argocd with path=argocd and parent_id=gitops becomes platform-gitops/argocd.
   managed_groups:
     - id: gitops
       name: GitOps
       path: platform-gitops
-      visibility: private
-
-    - id: gitops-argocd
-      name: Argo CD
-      path: argocd
-      parent_id: gitops
       visibility: private
 
   gitops:
@@ -72,13 +82,30 @@ gitlab:
     email: "${GITLAB_GITOPS_EMAIL:-gitops@example.com}"
     name: "${GITLAB_GITOPS_NAME:-GitOps Admin}"
     source_path: kubernetes/gitops
-    project_group_id: gitops-argocd
+    project_group_id: gitops
     project_visibility: private
+    projects:
+      - argocd
+      - cert-manager
+      - metallb
+      - openebs
+      - prometheus
+      - traefik
+      - vault
     deploy_token:
       name: argocd-repo-read
       username: argocd-repo-read
       scopes:
         - read_repository
+    bootstrap:
+      revision: main
+      argocd_project_name: argocd
+      argocd_chart_path: chart
+      argocd_application_manifest_path: bootstrap/argocd.yaml
+      platform_applicationset_manifest_path: bootstrap/platform-applicationset.yaml
+      argocd_repo_creds_secret_name: gitlab-platform-gitops-repo-creds
+      prometheus_crds_repository_url: "@{endpoint:nexus.prometheus-community.url}"
+      traefik_crds_repository_url: "@{endpoint:nexus.traefik.url}"
   terraform:
     token_name: "${GITLAB_TERRAFORM_TOKEN_NAME:-terraform-gitlab-config}"
 

@@ -1,0 +1,22 @@
+argocd_gitops_bootstrap_kubeconfig: /etc/kubernetes/admin.conf
+argocd_gitops_bootstrap_namespace: argocd
+argocd_gitops_bootstrap_release_name: argocd
+argocd_gitops_bootstrap_repo_creds_secret_name: gitlab-platform-gitops-repo-creds
+argocd_gitops_bootstrap_checkout_path: /tmp/argocd-gitops-bootstrap
+argocd_gitops_bootstrap_helm_values: {}
+argocd_gitops_bootstrap_storage_node_labels:
+  openebs.io/engine: mayastor
+argocd_gitops_bootstrap_storage_node_taints:
+  - key: storage
+    value: "true"
+    effect: NoSchedule
+argocd_gitops_bootstrap_prometheus_crds_release_name: prometheus-operator-crds
+argocd_gitops_bootstrap_prometheus_crds_repository_name: prometheus-community
+argocd_gitops_bootstrap_prometheus_crds_repository_url: https://prometheus-community.github.io/helm-charts
+argocd_gitops_bootstrap_prometheus_crds_chart_ref: prometheus-community/prometheus-operator-crds
+argocd_gitops_bootstrap_prometheus_crds_chart_version: "29.0.0"
+argocd_gitops_bootstrap_prometheus_crds_namespace: kube-system
+argocd_gitops_bootstrap_traefik_crds_repository_name: traefik
+argocd_gitops_bootstrap_traefik_crds_repository_url: https://traefik.github.io/charts
+argocd_gitops_bootstrap_traefik_crds_chart_ref: traefik/traefik
+argocd_gitops_bootstrap_traefik_crds_chart_version: "40.2.0"

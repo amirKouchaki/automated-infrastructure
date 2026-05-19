@@ -86,6 +86,15 @@ variable "gitops_project_group_id" {
   }
 }
 
+variable "gitops_platform_maintainer_username" {
+  type = string
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9_.-]+$", var.gitops_platform_maintainer_username))
+    error_message = "gitops_platform_maintainer_username may contain only letters, numbers, underscores, dots, and hyphens."
+  }
+}
+
 variable "argocd_deploy_token" {
   type = object({
     name     = string
@@ -133,4 +142,5 @@ variable "gitops_projects" {
     ])
     error_message = "gitops_projects visibility_level values must be one of: private, internal, public."
   }
+
 }

@@ -1,0 +1,147 @@
+kube-prometheus-stack:
+  crds:
+    enabled: true
+    upgradeJob:
+      image:
+        busybox:
+          registry: docker.mumla.ir
+
+  grafana:
+    enabled: true
+    image:
+      registry: docker.mumla.ir
+    persistence:
+      enabled: true
+      type: sts
+      storageClassName: openebs-mayastor
+      accessModes:
+        - ReadWriteOnce
+      size: 2Gi
+      finalizers:
+        - kubernetes.io/pvc-protection
+
+    sidecar:
+      image:
+        registry: quay.mumla.ir
+
+  customRules:
+    TargetDown:
+      for: 1m
+
+  alertmanager:
+    enabled: true
+    config:
+      global:
+        resolve_timeout: 5m
+
+      inhibit_rules:
+        - source_matchers:
+            - 'severity="critical"'
+          target_matchers:
+            - 'severity=~"warning|info"'
+          equal:
+            - namespace
+            - alertname
+
+        - source_matchers:
+            - 'severity="warning"'
+          target_matchers:
+            - 'severity="info"'
+          equal:
+            - namespace
+            - alertname
+
+        - source_matchers:
+            - 'alertname="InfoInhibitor"'
+          target_matchers:
+            - 'severity="info"'
+          equal:
+            - namespace
+
+      route:
+        group_by:
+          - namespace
+        group_wait: 10s
+        group_interval: 50m
+        repeat_interval: 50m
+        receiver: rocketchat
+        routes:
+          - receiver: "null"
+            matchers:
+              - 'alertname="Watchdog"'
+
+      receivers:
+        - name: "null"
+        - name: rocketchat
+          webhook_configs:
+            - url: "https://chat.mumla.ir/hooks/68cc592443f59d89cfeae88b/WmeyF7K7rTa3KyiRcfnrR7vnJoY4YhWacExkJ6zX2984a8zE"
+              send_resolved: true
+
+      templates:
+        - /etc/alertmanager/config/*.tmpl
+
+    alertmanagerSpec:
+      image:
+        registry: quay.mumla.ir
+      storage:
+        volumeClaimTemplate:
+          spec:
+            storageClassName: openebs-mayastor
+            resources:
+              requests:
+                storage: 2Gi
+
+  prometheusOperator:
+    image:
+      registry: quay.mumla.ir
+    prometheusConfigReloader:
+      image:
+        registry: quay.mumla.ir
+    admissionWebhooks:
+      patch:
+        image:
+          registry: k8s.mumla.ir
+
+  kube-state-metrics:
+    image:
+      registry: k8s.mumla.ir
+
+  prometheus:
+    enabled: true
+    prometheusSpec:
+      ruleNamespaceSelector: {}
+      ruleSelector: {}
+      ruleSelectorNilUsesHelmValues: false
+
+      serviceMonitorSelectorNilUsesHelmValues: false
+      serviceMonitorSelector: {}
+      serviceMonitorNamespaceSelector: {}
+
+      scrapeConfigSelectorNilUsesHelmValues: false
+
+      podMonitorSelectorNilUsesHelmValues: false
+      podMonitorSelector: {}
+      podMonitorNamespaceSelector: {}
+
+      image:
+        registry: quay.mumla.ir
+      retention: 15d
+      retentionSize: 3GB
+      walCompression: true
+      storageSpec:
+        volumeClaimTemplate:
+          spec:
+            storageClassName: openebs-mayastor
+            resources:
+              requests:
+                storage: 6Gi
+
+  prometheus-node-exporter:
+    image:
+      registry: quay.mumla.ir
+
+  kubeEtcd:
+    enabled: false
+
+  kubeProxy:
+    enabled: false

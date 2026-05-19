@@ -2,3 +2,4 @@
 data_dir_suffix: _data
 client_apt_mirror_uri: https://apt.mumla.ir
 client_docker_mirror_uri: https://docker.mumla.ir
+client_pip_index_url: https://pip.mumla.ir/simple

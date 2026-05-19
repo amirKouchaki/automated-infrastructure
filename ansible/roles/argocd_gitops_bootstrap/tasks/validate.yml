@@ -1,0 +1,53 @@
+- name: Check control-plane kubeconfig exists
+  ansible.builtin.stat:
+    path: "{{ argocd_gitops_bootstrap_kubeconfig }}"
+  register: argocd_gitops_bootstrap_kubeconfig_stat
+
+- name: Verify required non-secret bootstrap inputs exist
+  ansible.builtin.assert:
+    that:
+      - argocd_gitops_bootstrap_kubeconfig_stat.stat.exists
+      - argocd_gitops_bootstrap_kubeconfig_stat.stat.isreg
+      - argocd_gitops_bootstrap_sync_repo_url | length > 0
+      - argocd_gitops_bootstrap_revision | length > 0
+      - argocd_gitops_bootstrap_chart_path | length > 0
+      - argocd_gitops_bootstrap_application_manifest_path | length > 0
+      - argocd_gitops_bootstrap_platform_applicationset_manifest_path | length > 0
+      - argocd_gitops_bootstrap_repo_creds_secret_name | length > 0
+      - argocd_gitops_bootstrap_checkout_path | length > 0
+      - argocd_gitops_bootstrap_helm_values is mapping
+      - argocd_gitops_bootstrap_storage_node_labels is mapping
+      - argocd_gitops_bootstrap_storage_node_taints is sequence
+      - argocd_gitops_bootstrap_prometheus_crds_release_name | length > 0
+      - argocd_gitops_bootstrap_prometheus_crds_repository_name | length > 0
+      - argocd_gitops_bootstrap_prometheus_crds_repository_url | length > 0
+      - argocd_gitops_bootstrap_prometheus_crds_chart_ref | length > 0
+      - argocd_gitops_bootstrap_prometheus_crds_chart_version | length > 0
+      - argocd_gitops_bootstrap_prometheus_crds_namespace | length > 0
+      - argocd_gitops_bootstrap_traefik_crds_repository_name | length > 0
+      - argocd_gitops_bootstrap_traefik_crds_repository_url | length > 0
+      - argocd_gitops_bootstrap_traefik_crds_repository_url is match('^https://')
+      - argocd_gitops_bootstrap_traefik_crds_chart_ref | length > 0
+      - argocd_gitops_bootstrap_traefik_crds_chart_version | length > 0
+    fail_msg: >-
+      Missing bootstrap input. Ensure the control-plane kubeconfig exists,
+      repo credentials were passed by the playbook, and GitOps source URLs are set.
+
+- name: Verify Kubernetes storage node taints are valid
+  ansible.builtin.assert:
+    that:
+      - item.key is defined
+      - item.key | length > 0
+      - item.effect is defined
+      - item.effect | length > 0
+    fail_msg: "Each storage node taint must include key and effect."
+  loop: "{{ argocd_gitops_bootstrap_storage_node_taints }}"
+
+- name: Verify required secret bootstrap inputs exist
+  ansible.builtin.assert:
+    that:
+      - argocd_gitops_bootstrap_repo_creds_url | length > 0
+      - argocd_gitops_bootstrap_deploy_username | length > 0
+      - argocd_gitops_bootstrap_deploy_token | length > 0
+    fail_msg: "Missing bootstrap GitLab credentials. Rerun make gitlab-config before make gitops-bootstrap."
+  no_log: true

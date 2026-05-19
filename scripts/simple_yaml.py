@@ -278,7 +278,7 @@ def _format_scalar(value: Any) -> str:
             return json.dumps(value)
         if value in {"null", "~", "true", "false"}:
             return json.dumps(value)
-        if re.fullmatch(r"-?\d+", value):
+        if re.fullmatch(r"-?\d+(\.\d+)*", value):
             return json.dumps(value)
         if re.fullmatch(r"[A-Za-z0-9_./:@+-]+", value):
             return value

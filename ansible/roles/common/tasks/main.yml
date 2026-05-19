@@ -7,6 +7,24 @@
   tags:
     - packages
 
+- name: Configure Python package index
+  ansible.builtin.include_tasks:
+    file: pip.yml
+    apply:
+      tags:
+        - pip
+  tags:
+    - pip
+
+- name: Create remote Ansible Python virtualenv
+  ansible.builtin.include_tasks:
+    file: ansible_venv.yml
+    apply:
+      tags:
+        - ansible-venv
+  tags:
+    - ansible-venv
+
 - name: Create passwordless sudoers
   ansible.builtin.include_tasks:
     file: sudoers.yml

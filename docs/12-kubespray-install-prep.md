@@ -72,6 +72,13 @@ Rules:
   - `@{endpoint:<service>.<endpoint>.url}` (`https://` URL)
   - `@{endpoint:<service>.<endpoint>.https_url}` (`https://` URL)
   - `@{endpoint:<service>.<endpoint>.http_url}` (`http://` URL)
+- VM transform forms:
+  - `@{vm:<name>.ip}` (VM IPv4 address)
+- VLAN transform forms:
+  - `@{vlan:<name>.tag}` (VLAN tag number)
+  - `@{vlan:<name>.subnet}` (VLAN subnet CIDR)
+  - `@{vlan:<name>.gateway}` (VLAN gateway IP)
+  - `@{vlan:<name>.gateway_cidr}` (VLAN gateway CIDR)
 - Literal values are used as-is; env interpolation `${...}` works before validation.
 - Endpoint refs must resolve to one enabled public endpoint.
 - Override keys are interpreted as folders until the first key ending in `.yml` or `.yaml`, which is treated as the target file.

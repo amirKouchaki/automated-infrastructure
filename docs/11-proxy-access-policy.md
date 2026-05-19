@@ -48,6 +48,7 @@ Binding scope:
 - Example refs:
   - `nexus.ui`
   - `nexus.apt`
+  - `nexus.pip`
   - `nexus.docker`
   - `traefik.dashboard`
 

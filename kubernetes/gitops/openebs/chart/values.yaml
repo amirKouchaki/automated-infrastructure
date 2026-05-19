@@ -1,0 +1,82 @@
+openebs:
+  localpv-provisioner:
+    localpv:
+      image:
+        registry: docker.mumla.ir
+    helperPod:
+      image:
+        registry: docker.mumla.ir
+    hostpathClass:
+      enabled: false
+      name: openebs-hostpath
+      isDefaultClass: false
+      reclaimPolicy: Delete
+      volumeBindingMode: WaitForFirstConsumer
+
+  preUpgradeHook:
+    image:
+      registry: docker.mumla.ir
+
+  engines:
+    local:
+      lvm:
+        enabled: false
+      zfs:
+        enabled: false
+      rawfile:
+        enabled: false
+    replicated:
+      mayastor:
+        enabled: true
+
+  mayastor:
+    image:
+      registry: docker.mumla.ir
+      repo: openebs
+
+    csi:
+      image:
+        registry: k8s.mumla.ir
+        repo: sig-storage
+
+    etcd:
+      image:
+        registry: docker.mumla.ir
+        repository: bitnami/etcd
+      volumePermissions:
+        image:
+          registry: docker.mumla.ir
+          repository: bitnami/os-shell
+
+    eventing:
+      enabled: false
+
+    localpv-provisioner:
+      enabled: true
+      hostpathClass:
+        enabled: false
+
+    storageClass:
+      enabled: true
+      nameSuffix: mayastor
+      default: false
+      allowVolumeExpansion: true
+      parameters:
+        protocol: nvmf
+        repl: 1
+
+    io_engine:
+      nodeSelector:
+        openebs.io/engine: mayastor
+        kubernetes.io/arch: amd64
+      tolerations:
+        - key: storage
+          operator: Equal
+          value: mayastor
+          effect: NoSchedule
+
+  loki:
+    enabled: false
+
+  alloy:
+    enabled: false

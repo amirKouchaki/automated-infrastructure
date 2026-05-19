@@ -63,11 +63,15 @@ WireGuard key generation:
   - `make core-services`
   - `make proxy-services`
   - `make nexus-config`
+  - `make gitlab-config`
+  - `make gitops-sync`
   - `make bootstrap-clients`
   - `make ansible` runs full service sequencing (`bootstrap-seed -> core-services -> proxy-services -> nexus-config -> bootstrap-clients`)
 - Kubespray offline files:
   - `make prepare-kubespray-install`
   - `make prepare-kubespray-files`
+- GitOps bootstrap:
+  - `make gitops-bootstrap` after `make kubespray-install`, `make gitlab-config`, and `make gitops-sync`
 
 ## Human-Readable Phase Names
 
@@ -76,20 +80,22 @@ WireGuard key generation:
 - `core-vms`: create core Linux VMs (`is_core: true`) and set core `reverse_proxy` VM DNS to bind9 via cloud-init override.
 - `segmented-vms`: create non-core Linux VMs (`is_core: false`).
 - `nexus-config`: configure Nexus apt/docker/raw repositories/connectors and enable Nexus anonymous mode.
+- `gitlab-config`: configure GitLab managed groups/projects and generated Argo CD read credentials.
+- `gitops-sync`: publish declared local GitOps project directories to GitLab `main`.
 - `bootstrap-seed`: run `common` + `docker` on core Linux hosts only.
 - `core-services`: deploy core infra service roles for `bind9` + `nexus` + `gitlab`.
 - `bootstrap-clients`: bootstrap non-core client hosts to use Nexus mirrors.
 - `proxy-services`: execute Traefik role on reverse-proxy hosts.
 - `prepare-kubespray-install`: generate Kubespray install inventory under `generated/kubespray/install` using Kubespray sample + static `config/kubespray_vars` + mapped endpoint overrides from `config/kubespray-config.yml`.
 - `prepare-kubespray-files`: script-backed flow that generates Kubespray `files.list` on the controller and mirrors missing URLs from `files.list` into the config-defined Nexus raw hosted repository endpoint.
+- `gitops-bootstrap`: Ansible flow run on the Kubernetes control plane that installs bootstrap CRDs, installs Argo CD once from the configured Helm repo URL, applies group repo credentials, and hands off to the self-managed `argocd` GitOps project.
 
-## GitOps Mirror Direction (Next Stage)
+## GitOps Sync Direction
 
-- Keep GitHub as the normal human-pushed canonical repository.
-- Add a later local mirror job on the GitLab VM or another internal automation host.
-- The mirror job should fetch from GitHub when reachable and push mirror state into local GitLab.
-- Argo CD/Flux should read from local GitLab using `ssh://git@gitlab.example.com:2222/...`.
-- Prefer local sync over GitLab CE pull mirroring and over GitHub Actions, so a GitHub outage only pauses new syncs while GitOps continues from the last mirrored state.
+- Local directories under `kubernetes/gitops` are the GitOps source of truth.
+- `make gitops-sync` reads declared projects from `config/app.yaml` and pushes each project to local GitLab under `platform-gitops`.
+- Argo CD reads from the GitLab project copies after `make gitops-bootstrap`.
+- GitLab-side manual edits and remote-only files are disposable; the next sync overwrites them from local source.
 
 ## Terraform Phase Discovery
 

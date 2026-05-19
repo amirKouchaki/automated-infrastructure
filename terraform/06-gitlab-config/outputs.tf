@@ -1,4 +1,4 @@
-output "argocd_gitlab_repo_url" {
+output "argocd_gitlab_repo_creds_url" {
   value = "${trimsuffix(var.gitlab_base_url, "/")}/${local.gitops_project_group_full_path}"
 }
 

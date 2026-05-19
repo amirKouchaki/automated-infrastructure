@@ -80,10 +80,11 @@
   - route file is generated only when endpoint is enabled and has `public_fqdn`.
 - Rendered global vars include one flattened `services` list in `generated/ansible/group_vars_all.yml`.
 - Rendered global vars also include `dns_records` and `bind9_zones` for Bind9.
-- Rendered global vars include client mirror contract values derived from services:
-  - `client_apt_mirror_uri` (from enabled `nexus.apt` endpoint `public_fqdn`)
-  - `client_docker_mirror_uri` (from enabled `nexus.docker` endpoint `public_fqdn`)
-  - Render must fail if either value is missing or ambiguous.
+- Rendered global vars include explicit client mirror contract values from `defaults.yaml`:
+  - `client_apt_mirror_uri` from `defaults.client_apt_mirror_uri`
+  - `client_docker_mirror_uri` from `defaults.client_docker_mirror_uri`
+  - `client_pip_index_url` from `defaults.client_pip_index_url`
+  - Prefer endpoint transform tokens, for example `@{endpoint:nexus.apt.url}`, `@{endpoint:nexus.docker.url}`, and `@{endpoint:nexus.pip.url}/simple`.
 - Service/DNS roles consume generated `services`/DNS data.
 - Application roles (for example Nexus) keep role-owned runtime variables and do not depend on project service metadata.
 - Compose port bindings in application roles are pass-through role variables; avoid strict validation logic in role tasks.

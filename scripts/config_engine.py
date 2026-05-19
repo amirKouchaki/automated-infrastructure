@@ -499,6 +499,27 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         issues,
     )
 
+    pip_proxy_cfg = _get(config, ["nexus", "pip_proxy"], issues) or {}
+    if not isinstance(pip_proxy_cfg, dict):
+        issues.errors.append("nexus.pip_proxy must be an object")
+        pip_proxy_cfg = {}
+    pip_proxy_repository_name = _ensure_non_empty_string(
+        pip_proxy_cfg.get("repository_name"),
+        "nexus.pip_proxy.repository_name",
+        issues,
+    )
+    if pip_proxy_repository_name and not _is_kebab_name(pip_proxy_repository_name):
+        issues.errors.append(
+            "nexus.pip_proxy.repository_name must be kebab-case (lowercase letters, numbers, hyphens)"
+        )
+    pip_proxy_remote_url = _ensure_non_empty_string(
+        pip_proxy_cfg.get("remote_url"),
+        "nexus.pip_proxy.remote_url",
+        issues,
+    )
+    if pip_proxy_remote_url and not re.match(r"^https?://", pip_proxy_remote_url):
+        issues.errors.append("nexus.pip_proxy.remote_url must start with http:// or https://")
+
     docker_proxies_raw = _get(config, ["nexus", "docker_proxies"], issues)
     if not isinstance(docker_proxies_raw, list):
         issues.errors.append("nexus.docker_proxies must be a list")
@@ -786,6 +807,99 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         issues.errors.append(
             f"gitlab.gitops.project_visibility must be one of: {', '.join(sorted(GITLAB_VISIBILITY_LEVELS))}"
         )
+    gitlab_gitops_bootstrap_cfg = gitlab_gitops_cfg.get("bootstrap") or {}
+    if not isinstance(gitlab_gitops_bootstrap_cfg, dict):
+        issues.errors.append("gitlab.gitops.bootstrap must be an object")
+        gitlab_gitops_bootstrap_cfg = {}
+    gitlab_gitops_bootstrap_revision = _ensure_non_empty_string(
+        gitlab_gitops_bootstrap_cfg.get("revision"),
+        "gitlab.gitops.bootstrap.revision",
+        issues,
+    )
+    gitlab_gitops_bootstrap_argocd_project_name = _ensure_non_empty_string(
+        gitlab_gitops_bootstrap_cfg.get("argocd_project_name"),
+        "gitlab.gitops.bootstrap.argocd_project_name",
+        issues,
+    )
+    if gitlab_gitops_bootstrap_argocd_project_name and not _is_kebab_name(
+        gitlab_gitops_bootstrap_argocd_project_name
+    ):
+        issues.errors.append("gitlab.gitops.bootstrap.argocd_project_name must be kebab-case")
+    gitlab_gitops_bootstrap_argocd_chart_path = _ensure_non_empty_string(
+        gitlab_gitops_bootstrap_cfg.get("argocd_chart_path"),
+        "gitlab.gitops.bootstrap.argocd_chart_path",
+        issues,
+    )
+    if gitlab_gitops_bootstrap_argocd_chart_path:
+        argocd_chart_path_obj = Path(gitlab_gitops_bootstrap_argocd_chart_path)
+        if argocd_chart_path_obj.is_absolute() or ".." in argocd_chart_path_obj.parts:
+            issues.errors.append("gitlab.gitops.bootstrap.argocd_chart_path must be a safe relative path")
+    gitlab_gitops_bootstrap_argocd_application_manifest_path = _ensure_non_empty_string(
+        gitlab_gitops_bootstrap_cfg.get("argocd_application_manifest_path"),
+        "gitlab.gitops.bootstrap.argocd_application_manifest_path",
+        issues,
+    )
+    if gitlab_gitops_bootstrap_argocd_application_manifest_path:
+        argocd_application_manifest_path_obj = Path(
+            gitlab_gitops_bootstrap_argocd_application_manifest_path
+        )
+        if (
+            argocd_application_manifest_path_obj.is_absolute()
+            or ".." in argocd_application_manifest_path_obj.parts
+        ):
+            issues.errors.append(
+                "gitlab.gitops.bootstrap.argocd_application_manifest_path must be a safe relative path"
+            )
+    gitlab_gitops_bootstrap_platform_applicationset_manifest_path = _ensure_non_empty_string(
+        gitlab_gitops_bootstrap_cfg.get("platform_applicationset_manifest_path"),
+        "gitlab.gitops.bootstrap.platform_applicationset_manifest_path",
+        issues,
+    )
+    if gitlab_gitops_bootstrap_platform_applicationset_manifest_path:
+        platform_applicationset_manifest_path_obj = Path(
+            gitlab_gitops_bootstrap_platform_applicationset_manifest_path
+        )
+        if (
+            platform_applicationset_manifest_path_obj.is_absolute()
+            or ".." in platform_applicationset_manifest_path_obj.parts
+        ):
+            issues.errors.append(
+                "gitlab.gitops.bootstrap.platform_applicationset_manifest_path must be a safe relative path"
+            )
+    gitlab_gitops_bootstrap_argocd_repo_creds_secret_name = _ensure_non_empty_string(
+        gitlab_gitops_bootstrap_cfg.get("argocd_repo_creds_secret_name"),
+        "gitlab.gitops.bootstrap.argocd_repo_creds_secret_name",
+        issues,
+    )
+    if (
+        gitlab_gitops_bootstrap_argocd_repo_creds_secret_name
+        and not _is_kebab_name(gitlab_gitops_bootstrap_argocd_repo_creds_secret_name)
+    ):
+        issues.errors.append("gitlab.gitops.bootstrap.argocd_repo_creds_secret_name must be kebab-case")
+    gitlab_gitops_bootstrap_prometheus_crds_repository_url = _ensure_non_empty_string(
+        gitlab_gitops_bootstrap_cfg.get("prometheus_crds_repository_url"),
+        "gitlab.gitops.bootstrap.prometheus_crds_repository_url",
+        issues,
+    )
+    if (
+        gitlab_gitops_bootstrap_prometheus_crds_repository_url
+        and not re.match(r"^https?://", gitlab_gitops_bootstrap_prometheus_crds_repository_url)
+    ):
+        issues.errors.append(
+            "gitlab.gitops.bootstrap.prometheus_crds_repository_url must start with http:// or https://"
+        )
+    gitlab_gitops_bootstrap_traefik_crds_repository_url = _ensure_non_empty_string(
+        gitlab_gitops_bootstrap_cfg.get("traefik_crds_repository_url"),
+        "gitlab.gitops.bootstrap.traefik_crds_repository_url",
+        issues,
+    )
+    if (
+        gitlab_gitops_bootstrap_traefik_crds_repository_url
+        and not re.match(r"^https?://", gitlab_gitops_bootstrap_traefik_crds_repository_url)
+    ):
+        issues.errors.append(
+            "gitlab.gitops.bootstrap.traefik_crds_repository_url must start with http:// or https://"
+        )
     gitlab_gitops_deploy_token_cfg = gitlab_gitops_cfg.get("deploy_token") or {}
     if not isinstance(gitlab_gitops_deploy_token_cfg, dict):
         issues.errors.append("gitlab.gitops.deploy_token must be an object")
@@ -815,7 +929,25 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
     if "read_repository" not in gitlab_gitops_deploy_token_scopes:
         issues.errors.append("gitlab.gitops.deploy_token.scopes must include read_repository")
 
-    normalized_gitops_project_names: List[str] = []
+    gitlab_gitops_projects = _ensure_string_list(
+        _get(config, ["gitlab", "gitops", "projects"], issues),
+        "gitlab.gitops.projects",
+        issues,
+    )
+    normalized_gitops_projects: List[str] = []
+    seen_gitops_projects: Set[str] = set()
+    for project_index, project_name in enumerate(gitlab_gitops_projects):
+        if not _is_kebab_name(project_name):
+            issues.errors.append(f"gitlab.gitops.projects[{project_index}] must be kebab-case")
+            continue
+        if project_name in seen_gitops_projects:
+            issues.errors.append(
+                f"gitlab.gitops.projects[{project_index}] duplicates {project_name}"
+            )
+            continue
+        seen_gitops_projects.add(project_name)
+        normalized_gitops_projects.append(project_name)
+
     if gitlab_gitops_source_path:
         gitops_source_abs = (repo_root / gitlab_gitops_source_path).resolve()
         try:
@@ -828,23 +960,69 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
             elif not gitops_source_abs.is_dir():
                 issues.errors.append(f"gitlab.gitops.source_path must be a directory: {gitops_source_abs}")
             else:
-                seen_gitops_project_names: Set[str] = set()
-                for child in sorted(gitops_source_abs.iterdir(), key=lambda item: item.name):
-                    if child.name.startswith(".") or not child.is_dir():
-                        continue
-                    project_name = child.name
-                    if not _is_kebab_name(project_name):
+                for project_name in normalized_gitops_projects:
+                    project_path = gitops_source_abs / project_name
+                    if not project_path.exists():
                         issues.errors.append(
-                            f"gitlab.gitops.source_path child directory must be kebab-case: {project_name}"
+                            f"gitlab.gitops.projects includes {project_name}, but {project_path} does not exist"
                         )
-                        continue
-                    if project_name in seen_gitops_project_names:
+                    elif not project_path.is_dir():
                         issues.errors.append(
-                            f"gitlab.gitops.source_path has duplicate project directory {project_name}"
+                            f"gitlab.gitops.projects includes {project_name}, but {project_path} is not a directory"
                         )
-                        continue
-                    seen_gitops_project_names.add(project_name)
-                    normalized_gitops_project_names.append(project_name)
+                if gitlab_gitops_bootstrap_argocd_project_name:
+                    if gitlab_gitops_bootstrap_argocd_project_name not in normalized_gitops_projects:
+                        issues.errors.append(
+                            "gitlab.gitops.bootstrap.argocd_project_name must be listed in gitlab.gitops.projects"
+                        )
+                    else:
+                        argocd_project_path = gitops_source_abs / gitlab_gitops_bootstrap_argocd_project_name
+                        if gitlab_gitops_bootstrap_argocd_chart_path:
+                            argocd_chart_path = (
+                                argocd_project_path / gitlab_gitops_bootstrap_argocd_chart_path
+                            )
+                            if not argocd_chart_path.exists():
+                                issues.errors.append(
+                                    "gitlab.gitops.bootstrap.argocd_chart_path not found: "
+                                    f"{argocd_chart_path}"
+                                )
+                            elif not argocd_chart_path.is_dir():
+                                issues.errors.append(
+                                    "gitlab.gitops.bootstrap.argocd_chart_path must be a directory: "
+                                    f"{argocd_chart_path}"
+                                )
+                        if gitlab_gitops_bootstrap_argocd_application_manifest_path:
+                            argocd_application_manifest_path = (
+                                argocd_project_path
+                                / gitlab_gitops_bootstrap_argocd_application_manifest_path
+                            )
+                            if not argocd_application_manifest_path.exists():
+                                issues.errors.append(
+                                    "gitlab.gitops.bootstrap.argocd_application_manifest_path not found: "
+                                    f"{argocd_application_manifest_path}"
+                                )
+                            elif not argocd_application_manifest_path.is_file():
+                                issues.errors.append(
+                                    "gitlab.gitops.bootstrap.argocd_application_manifest_path must be a file: "
+                                    f"{argocd_application_manifest_path}"
+                                )
+                        if gitlab_gitops_bootstrap_platform_applicationset_manifest_path:
+                            platform_applicationset_manifest_path = (
+                                argocd_project_path
+                                / gitlab_gitops_bootstrap_platform_applicationset_manifest_path
+                            )
+                            if not platform_applicationset_manifest_path.exists():
+                                issues.errors.append(
+                                    "gitlab.gitops.bootstrap.platform_applicationset_manifest_path not found: "
+                                    f"{platform_applicationset_manifest_path}"
+                                )
+                            elif not platform_applicationset_manifest_path.is_file():
+                                issues.errors.append(
+                                    "gitlab.gitops.bootstrap.platform_applicationset_manifest_path must be a file: "
+                                    f"{platform_applicationset_manifest_path}"
+                                )
+    if not normalized_gitops_projects:
+        issues.errors.append("gitlab.gitops.projects must include at least one project")
     gitlab_terraform_token_name = _ensure_non_empty_string(
         gitlab_terraform_cfg.get("token_name"),
         "gitlab.terraform.token_name",
@@ -1012,6 +1190,27 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         "defaults.sudo_user_password_env",
         issues,
     )
+    client_apt_mirror_uri = _ensure_non_empty_string(
+        _get(config, ["defaults", "client_apt_mirror_uri"], issues),
+        "defaults.client_apt_mirror_uri",
+        issues,
+    )
+    if client_apt_mirror_uri and not re.match(r"^https?://", client_apt_mirror_uri):
+        issues.errors.append("defaults.client_apt_mirror_uri must start with http:// or https://")
+    client_docker_mirror_uri = _ensure_non_empty_string(
+        _get(config, ["defaults", "client_docker_mirror_uri"], issues),
+        "defaults.client_docker_mirror_uri",
+        issues,
+    )
+    if client_docker_mirror_uri and not re.match(r"^https?://", client_docker_mirror_uri):
+        issues.errors.append("defaults.client_docker_mirror_uri must start with http:// or https://")
+    client_pip_index_url = _ensure_non_empty_string(
+        _get(config, ["defaults", "client_pip_index_url"], issues),
+        "defaults.client_pip_index_url",
+        issues,
+    )
+    if client_pip_index_url and not re.match(r"^https?://", client_pip_index_url):
+        issues.errors.append("defaults.client_pip_index_url must start with http:// or https://")
     _ensure_non_empty_string(_get(config, ["defaults", "data_dir_suffix"], issues), "defaults.data_dir_suffix", issues)
 
     sudo_user_password_env = defaults.get("sudo_user_password_env")
@@ -2287,6 +2486,30 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                 f"nexus.helm_proxies entry '{proxy_name}' endpoint add_prefix must be {expected_add_prefix}"
             )
 
+    pip_endpoint_candidates = [
+        service
+        for service in normalized_services
+        if service["service_name"] == "nexus" and service["endpoint_name"] == "pip" and service["enabled"]
+    ]
+    if not pip_endpoint_candidates:
+        issues.errors.append("nexus.pip_proxy must have a matching enabled nexus.pip endpoint")
+    elif len(pip_endpoint_candidates) > 1:
+        issues.errors.append("nexus.pip_proxy resolves to multiple enabled nexus.pip endpoints")
+    elif "nexus.pip" not in available_public_endpoint_refs:
+        issues.errors.append("nexus.pip_proxy matching endpoint must define public_fqdn")
+    else:
+        pip_endpoint = pip_endpoint_candidates[0]
+        traefik_cfg = {}
+        params_obj = pip_endpoint.get("params", {})
+        if isinstance(params_obj, dict):
+            traefik_value = params_obj.get("traefik", {})
+            if isinstance(traefik_value, dict):
+                traefik_cfg = traefik_value
+        expected_add_prefix = f"/repository/{pip_proxy_repository_name}"
+        add_prefix_value = traefik_cfg.get("add_prefix")
+        if not isinstance(add_prefix_value, str) or add_prefix_value.strip() != expected_add_prefix:
+            issues.errors.append(f"nexus.pip_proxy endpoint add_prefix must be {expected_add_prefix}")
+
     for profile_name, profile_obj in normalized_proxy_access_profiles.items():
         allow_endpoints = profile_obj.get("allow_endpoints", [])
         for endpoint_ref in allow_endpoints:
@@ -2531,6 +2754,10 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                 "remote_url": apt_proxy_remote_url,
                 "distribution": apt_distribution,
             },
+            "pip_proxy": {
+                "repository_name": pip_proxy_repository_name,
+                "remote_url": pip_proxy_remote_url,
+            },
             "raw_hosted_repositories": normalized_raw_hosted_repositories,
             "docker_proxies": normalized_docker_proxies,
             "helm_proxies": normalized_helm_proxies,
@@ -2545,7 +2772,17 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                 "source_path": gitlab_gitops_source_path,
                 "project_group_id": gitlab_gitops_project_group_id,
                 "project_visibility": gitlab_gitops_project_visibility,
-                "project_names": normalized_gitops_project_names,
+                "bootstrap": {
+                    "revision": gitlab_gitops_bootstrap_revision,
+                    "argocd_project_name": gitlab_gitops_bootstrap_argocd_project_name,
+                    "argocd_chart_path": gitlab_gitops_bootstrap_argocd_chart_path,
+                    "argocd_application_manifest_path": gitlab_gitops_bootstrap_argocd_application_manifest_path,
+                    "platform_applicationset_manifest_path": gitlab_gitops_bootstrap_platform_applicationset_manifest_path,
+                    "argocd_repo_creds_secret_name": gitlab_gitops_bootstrap_argocd_repo_creds_secret_name,
+                    "prometheus_crds_repository_url": gitlab_gitops_bootstrap_prometheus_crds_repository_url,
+                    "traefik_crds_repository_url": gitlab_gitops_bootstrap_traefik_crds_repository_url,
+                },
+                "projects": normalized_gitops_projects,
                 "deploy_token": {
                     "name": gitlab_gitops_deploy_token_name,
                     "username": gitlab_gitops_deploy_token_username,
@@ -2578,6 +2815,9 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
             "disks": disks,
             "ssh_keys": ssh_keys,
             "bootstrap_dns_servers": bootstrap_dns_servers,
+            "client_apt_mirror_uri": client_apt_mirror_uri,
+            "client_docker_mirror_uri": client_docker_mirror_uri,
+            "client_pip_index_url": client_pip_index_url,
         },
         "networking": {
             "bridges": bridges,

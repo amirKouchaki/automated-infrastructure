@@ -1,0 +1,11 @@
+---
+- name: Configure global pip index
+  ansible.builtin.copy:
+    dest: /etc/pip.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [global]
+      index-url = {{ common_pip_index_url }}
+      disable-pip-version-check = true

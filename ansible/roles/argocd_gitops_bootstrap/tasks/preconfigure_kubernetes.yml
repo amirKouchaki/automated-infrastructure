@@ -1,0 +1,20 @@
+- name: Read Kubernetes storage node
+  kubernetes.core.k8s_info:
+    kubeconfig: "{{ argocd_gitops_bootstrap_kubeconfig }}"
+    api_version: v1
+    kind: Node
+    name: "{{ inventory_hostname }}"
+  register: argocd_gitops_bootstrap_storage_node_info
+
+- name: Require Kubernetes storage node to exist
+  ansible.builtin.assert:
+    that:
+      - argocd_gitops_bootstrap_storage_node_info.resources | length == 1
+    fail_msg: "Kubernetes node {{ inventory_hostname }} was not found."
+
+- name: Apply Kubernetes storage node labels and taints
+  kubernetes.core.k8s:
+    kubeconfig: "{{ argocd_gitops_bootstrap_kubeconfig }}"
+    state: present
+    apply: true
+    definition: "{{ lookup('ansible.builtin.template', 'storage-node.yml.j2') | from_yaml }}"

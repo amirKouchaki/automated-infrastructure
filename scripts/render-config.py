@@ -44,29 +44,6 @@ def build_proxmox_auth_vars(proxmox: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def _resolve_client_mirror_uri(normalized: Dict[str, Any], endpoint_name: str, scheme: str) -> str:
-    candidates = sorted(
-        {
-            f"{scheme}://{service['public_fqdn']}"
-            for service in normalized["services"]
-            if service.get("enabled")
-            and service.get("service_name") == "nexus"
-            and service.get("endpoint_name") == endpoint_name
-            and isinstance(service.get("public_fqdn"), str)
-            and service.get("public_fqdn", "").strip()
-        }
-    )
-    if not candidates:
-        raise ValueError(
-            f"Missing enabled nexus.{endpoint_name} public endpoint; cannot derive client {endpoint_name} mirror URI."
-        )
-    if len(candidates) > 1:
-        raise ValueError(
-            f"Multiple enabled nexus.{endpoint_name} public endpoints found: {', '.join(candidates)}"
-        )
-    return candidates[0]
-
-
 def _resolve_nexus_url(normalized: Dict[str, Any]) -> str:
     public_candidates = sorted(
         {
@@ -211,16 +188,15 @@ def build_inventory(normalized: Dict[str, Any]) -> Dict[str, Any]:
 
 def build_group_vars(normalized: Dict[str, Any]) -> Dict[str, Any]:
     defaults = normalized["defaults"]
-    client_apt_mirror_uri = _resolve_client_mirror_uri(normalized, "apt", "https")
-    client_docker_mirror_uri = _resolve_client_mirror_uri(normalized, "docker", "https")
     output = {
         "data_dir_suffix": defaults["data_dir_suffix"],
         "services": normalized["services"],
         "gitlab": normalized["gitlab"],
         "dns_records": normalized["dns_records"],
         "bind9_zones": normalized["bind9_zones"],
-        "client_apt_mirror_uri": client_apt_mirror_uri,
-        "client_docker_mirror_uri": client_docker_mirror_uri,
+        "client_apt_mirror_uri": defaults["client_apt_mirror_uri"],
+        "client_docker_mirror_uri": defaults["client_docker_mirror_uri"],
+        "client_pip_index_url": defaults["client_pip_index_url"],
         "proxy_access_effective_vm_profile": normalized["proxy_access_effective_vm_profile"],
         "proxy_access_endpoint_source_cidrs": normalized["proxy_access_endpoint_source_cidrs"],
     }
@@ -373,6 +349,8 @@ def main() -> int:
         "apt_proxy_repository_name": nexus["apt_proxy"]["repository_name"],
         "apt_proxy_remote_url": nexus["apt_proxy"]["remote_url"],
         "apt_distribution": nexus["apt_proxy"]["distribution"],
+        "pip_proxy_repository_name": nexus["pip_proxy"]["repository_name"],
+        "pip_proxy_remote_url": nexus["pip_proxy"]["remote_url"],
         "raw_hosted_repositories": nexus["raw_hosted_repositories"],
         "docker_proxies": nexus["docker_proxies"],
         "helm_proxies": nexus["helm_proxies"],
@@ -381,6 +359,7 @@ def main() -> int:
         "gitlab_base_url": _resolve_gitlab_base_url(normalized),
         "gitlab_managed_groups": normalized["gitlab"]["managed_groups"],
         "gitops_project_group_id": normalized["gitlab"]["gitops"]["project_group_id"],
+        "gitops_platform_maintainer_username": normalized["gitlab"]["gitops"]["username"],
         "argocd_deploy_token": normalized["gitlab"]["gitops"]["deploy_token"],
         "gitops_projects": {
             project_name: {
@@ -389,7 +368,7 @@ def main() -> int:
                 "visibility_level": normalized["gitlab"]["gitops"]["project_visibility"],
                 "description": f"GitOps project for {project_name}",
             }
-            for project_name in normalized["gitlab"]["gitops"]["project_names"]
+            for project_name in normalized["gitlab"]["gitops"]["projects"]
         },
     }
 

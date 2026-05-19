@@ -1,0 +1,19 @@
+- name: Normalize GitOps group repo URL
+  ansible.builtin.set_fact:
+    argocd_gitops_bootstrap_normalized_repo_creds_url: "{{ argocd_gitops_bootstrap_repo_creds_url | regex_replace('/+$', '') }}"
+  no_log: true
+
+- name: Build Git authentication header
+  ansible.builtin.set_fact:
+    argocd_gitops_bootstrap_git_auth_header: >-
+      Basic {{ (argocd_gitops_bootstrap_deploy_username ~ ':' ~ argocd_gitops_bootstrap_deploy_token) | b64encode }}
+  no_log: true
+
+- name: Build local chart path
+  ansible.builtin.set_fact:
+    argocd_gitops_bootstrap_local_chart_path: >-
+      {{ argocd_gitops_bootstrap_checkout_path }}/{{ argocd_gitops_bootstrap_chart_path | regex_replace('^/+', '') }}
+    argocd_gitops_bootstrap_local_application_manifest_path: >-
+      {{ argocd_gitops_bootstrap_checkout_path }}/{{ argocd_gitops_bootstrap_application_manifest_path | regex_replace('^/+', '') }}
+    argocd_gitops_bootstrap_local_platform_applicationset_manifest_path: >-
+      {{ argocd_gitops_bootstrap_checkout_path }}/{{ argocd_gitops_bootstrap_platform_applicationset_manifest_path | regex_replace('^/+', '') }}

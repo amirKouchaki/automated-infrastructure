@@ -4,6 +4,8 @@ common_prerequisite_packages:
 
 common_packages:
   - python3
+  - python3-pip
+  - python3-venv
   - htop
   - net-tools
   - vim
@@ -27,3 +29,11 @@ common_passwordless_sudoers:
   - ubuntu
 
 common_apt_mirror_uri: http://mirror.arvancloud.ir/ubuntu
+common_pip_index_url: https://pypi.iranserver.com/repository/pypi/simple
+
+common_ansible_venv_path: /opt/ansible-venv
+common_ansible_venv_packages:
+  - docker==7.1.0
+  - jsonpatch==1.33
+  - kubernetes==33.1.0
+  - PyYAML==6.0.2

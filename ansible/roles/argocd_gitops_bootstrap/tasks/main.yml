@@ -1,0 +1,14 @@
+- name: Validate Argo CD GitOps bootstrap inputs
+  ansible.builtin.import_tasks: validate.yml
+
+- name: Build Argo CD GitOps bootstrap facts
+  ansible.builtin.import_tasks: facts.yml
+
+- name: Configure bootstrap Helm repositories
+  ansible.builtin.import_tasks: helm_repositories.yml
+
+- name: Install bootstrap CRDs
+  ansible.builtin.import_tasks: crds.yml
+
+- name: Install and hand off Argo CD
+  ansible.builtin.import_tasks: argocd.yml
