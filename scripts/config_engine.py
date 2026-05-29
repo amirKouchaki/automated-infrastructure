@@ -27,6 +27,7 @@ REQUIRED_CONFIG_FILES = [
     "app.yaml",
     "kubespray-config.yml",
     "proxy-access.yml",
+    "endpoints.yaml",
     "defaults.yaml",
     "proxmox.yaml",
     "networking.yaml",
@@ -413,6 +414,9 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         "app_name",
         "dns",
         "proxy_access",
+        "endpoint_edges",
+        "endpoint_backends",
+        "endpoints",
         "kubespray_config",
         "runtime",
         "nexus",
@@ -1822,6 +1826,72 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
             main_disk_profile = _normalize_vm_disk_profile("main")
             cloudinit_disk_profile = _normalize_vm_disk_profile("cloudinit")
 
+            extra_disks_raw = vm.get("extra_disks", {})
+            normalized_extra_disks: Dict[str, Dict[str, Any]] = {}
+            if extra_disks_raw is None:
+                extra_disks_raw = {}
+            if not isinstance(extra_disks_raw, dict):
+                issues.errors.append(f"{vm_path}.extra_disks must be an object when provided")
+            else:
+                for disk_slot, disk in extra_disks_raw.items():
+                    disk_path = f"{vm_path}.extra_disks.{disk_slot}"
+                    if not isinstance(disk_slot, str) or not disk_slot.strip():
+                        issues.errors.append(f"{vm_path}.extra_disks keys must be non-empty strings")
+                        continue
+                    disk_slot = disk_slot.strip()
+                    if not isinstance(disk, dict):
+                        issues.errors.append(f"{disk_path} must be an object")
+                        continue
+
+                    for field in ["name", "size", "profile", "serial"]:
+                        if field not in disk:
+                            issues.missing_fields.append(f"{disk_path}.{field}")
+
+                    disk_name = _ensure_non_empty_string(disk.get("name"), f"{disk_path}.name", issues)
+                    disk_size = _ensure_int(disk.get("size"), f"{disk_path}.size", issues)
+                    disk_profile = _ensure_non_empty_string(
+                        disk.get("profile"), f"{disk_path}.profile", issues
+                    )
+                    disk_serial = _ensure_non_empty_string(
+                        disk.get("serial"), f"{disk_path}.serial", issues
+                    )
+
+                    if isinstance(disk_size, int) and disk_size <= 0:
+                        issues.errors.append(f"{disk_path}.size must be > 0")
+
+                    normalized_disk_profile = None
+                    if disk_profile is not None:
+                        normalized_disk_profile = disk_profile.strip().replace("_", "-")
+                        if normalized_disk_profile not in disks:
+                            issues.errors.append(
+                                f"{disk_path}.profile={normalized_disk_profile} does not exist in defaults.disks"
+                            )
+
+                    if disk_name is not None:
+                        disk_name = disk_name.strip()
+
+                    if disk_serial is not None:
+                        disk_serial = disk_serial.strip()
+                        if not re.match(r"^[A-Za-z0-9_-]+$", disk_serial):
+                            issues.errors.append(
+                                f"{disk_path}.serial may only contain letters, numbers, hyphen, and underscore"
+                            )
+
+                    if (
+                        disk_name is not None
+                        and disk_size is not None
+                        and disk_size > 0
+                        and normalized_disk_profile is not None
+                        and normalized_disk_profile in disks
+                        and disk_serial is not None
+                    ):
+                        normalized_extra_disks[disk_slot] = {
+                            "name": disk_name,
+                            "size": disk_size,
+                            "profile": normalized_disk_profile,
+                            "serial": disk_serial,
+                        }
+
             ansible_groups = vm.get("ansible_groups")
             if not isinstance(ansible_groups, list):
                 issues.errors.append(f"{vm_path}.ansible_groups must be a list")
@@ -1865,194 +1935,25 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                 )
             )
 
-            services_raw = vm.get("services", [])
-            if services_raw is None:
-                services_raw = []
-            if not isinstance(services_raw, list):
-                issues.errors.append(f"{vm_path}.services must be a list")
-                services_raw = []
-
-            normalized_vm_services: List[Dict[str, Any]] = []
-            seen_vm_service_names: Set[str] = set()
-            for service_index, service_obj in enumerate(services_raw):
-                service_path = f"{vm_path}.services[{service_index}]"
-                if not isinstance(service_obj, dict):
-                    issues.errors.append(f"{service_path} must be an object")
-                    continue
-
-                service_name = _ensure_non_empty_string(
-                    service_obj.get("name"),
-                    f"{service_path}.name",
-                    issues,
+            if "services" in vm:
+                issues.errors.append(
+                    f"{vm_path}.services has moved to config/endpoints.yaml; remove this key and declare routes under endpoints.<service>.routes"
                 )
-                if service_name:
-                    if service_name in seen_vm_service_names:
-                        issues.errors.append(f"{service_path}.name duplicates another service in {vm_path}")
-                    seen_vm_service_names.add(service_name)
-
-                enabled = _ensure_bool(service_obj.get("enabled", True), f"{service_path}.enabled", issues)
-                if enabled is None:
-                    enabled = True
-
-                service_type = _ensure_non_empty_string(
-                    service_obj.get("type"),
-                    f"{service_path}.type",
-                    issues,
-                )
-                if service_type and service_type not in ("internal", "dmz"):
-                    issues.errors.append(
-                        f"{service_path}.type must be one of: internal, dmz"
-                    )
-
-                params = service_obj.get("params", {})
-                if params is None:
-                    params = {}
-                if not isinstance(params, dict):
-                    issues.errors.append(f"{service_path}.params must be an object when provided")
-                    params = {}
-
-                endpoints_raw = service_obj.get("endpoints", [])
-                if endpoints_raw is None:
-                    endpoints_raw = []
-                if not isinstance(endpoints_raw, list):
-                    issues.errors.append(f"{service_path}.endpoints must be a list")
-                    endpoints_raw = []
-                if len(endpoints_raw) == 0:
-                    issues.missing_fields.append(f"{service_path}.endpoints")
-
-                normalized_endpoints: List[Dict[str, Any]] = []
-                seen_endpoint_names: Set[str] = set()
-                for endpoint_index, endpoint_obj in enumerate(endpoints_raw):
-                    endpoint_path = f"{service_path}.endpoints[{endpoint_index}]"
-                    if not isinstance(endpoint_obj, dict):
-                        issues.errors.append(f"{endpoint_path} must be an object")
-                        continue
-
-                    endpoint_params = endpoint_obj.get("params", {})
-                    if endpoint_params is None:
-                        endpoint_params = {}
-                    if not isinstance(endpoint_params, dict):
-                        issues.errors.append(
-                            f"{endpoint_path}.params must be an object when provided"
-                        )
-                        endpoint_params = {}
-
-                    merged_endpoint_params: Dict[str, Any] = {}
-                    if params:
-                        merged_endpoint_params = _deep_merge(merged_endpoint_params, params)
-                    if endpoint_params:
-                        merged_endpoint_params = _deep_merge(
-                            merged_endpoint_params, endpoint_params
-                        )
-                    traefik_endpoint_params = merged_endpoint_params.get("traefik", {})
-                    has_internal_service_ref = (
-                        isinstance(traefik_endpoint_params, dict)
-                        and isinstance(traefik_endpoint_params.get("service"), str)
-                        and bool(traefik_endpoint_params.get("service").strip())
-                    )
-
-                    endpoint_name = _ensure_non_empty_string(
-                        endpoint_obj.get("name"),
-                        f"{endpoint_path}.name",
-                        issues,
-                    )
-                    if endpoint_name:
-                        if endpoint_name in seen_endpoint_names:
-                            issues.errors.append(
-                                f"{endpoint_path}.name duplicates another endpoint in {service_path}"
-                            )
-                        seen_endpoint_names.add(endpoint_name)
-
-                    target_port = _ensure_int(
-                        endpoint_obj.get("target_port"),
-                        f"{endpoint_path}.target_port",
-                        issues,
-                    )
-                    if target_port is not None and not (1 <= target_port <= 65535):
-                        issues.errors.append(f"{endpoint_path}.target_port must be in range 1..65535")
-                        target_port = None
-
-                    local_fqdn_raw = _ensure_non_empty_string(
-                        endpoint_obj.get("local_fqdn"),
-                        f"{endpoint_path}.local_fqdn",
-                        issues,
-                    )
-                    local_fqdn: str | None = None
-                    local_host: str | None = None
-                    local_zone: str | None = None
-                    if local_fqdn_raw:
-                        parsed_local = _parse_fqdn(
-                            local_fqdn_raw,
-                            f"{endpoint_path}.local_fqdn",
-                            issues,
-                        )
-                        if parsed_local:
-                            local_fqdn, local_host, local_zone = parsed_local
-
-                    public_fqdn_raw = _ensure_optional_non_empty_string(
-                        endpoint_obj.get("public_fqdn"),
-                        f"{endpoint_path}.public_fqdn",
-                        issues,
-                    )
-                    public_fqdn: str | None = None
-                    public_host: str | None = None
-                    public_zone: str | None = None
-                    if public_fqdn_raw:
-                        parsed_public = _parse_fqdn(
-                            public_fqdn_raw,
-                            f"{endpoint_path}.public_fqdn",
-                            issues,
-                        )
-                        if parsed_public:
-                            public_fqdn, public_host, public_zone = parsed_public
-
-                    has_backend_fields = (
-                        target_port is not None
-                        and local_fqdn is not None
-                        and local_host is not None
-                        and local_zone is not None
-                    )
-
-                    if endpoint_name and (has_backend_fields or has_internal_service_ref):
-                        normalized_endpoint: Dict[str, Any] = {
-                            "name": endpoint_name,
-                        }
-                        if has_backend_fields:
-                            normalized_endpoint["target_port"] = target_port
-                            normalized_endpoint["local_fqdn"] = local_fqdn
-                            normalized_endpoint["local_host"] = local_host
-                            normalized_endpoint["local_zone"] = local_zone
-                        if (
-                            public_fqdn is not None
-                            and public_host is not None
-                            and public_zone is not None
-                        ):
-                            normalized_endpoint["public_fqdn"] = public_fqdn
-                            normalized_endpoint["public_host"] = public_host
-                            normalized_endpoint["public_zone"] = public_zone
-                        if endpoint_params:
-                            normalized_endpoint["params"] = endpoint_params
-                        normalized_endpoints.append(normalized_endpoint)
-                    elif endpoint_name:
-                        issues.errors.append(
-                            f"{endpoint_path} must define either backend fields (target_port + local_fqdn) or params.traefik.service"
-                        )
-
-                if service_name and service_type and normalized_endpoints:
-                    normalized_service: Dict[str, Any] = {
-                        "name": service_name,
-                        "enabled": enabled,
-                        "type": service_type,
-                        "endpoints": normalized_endpoints,
-                    }
-                    if params:
-                        normalized_service["params"] = params
-                    normalized_vm_services.append(normalized_service)
 
             for int_field in ["cpu", "memory", "main_disk_size"]:
                 value = _ensure_int(vm.get(int_field), f"{vm_path}.{int_field}", issues)
                 if isinstance(value, int) and value <= 0:
                     issues.errors.append(f"{vm_path}.{int_field} must be > 0")
+
+            memory_min = None
+            if vm.get("memory_min") is not None:
+                memory_min = _ensure_int(vm.get("memory_min"), f"{vm_path}.memory_min", issues)
+                if isinstance(memory_min, int):
+                    if memory_min <= 0:
+                        issues.errors.append(f"{vm_path}.memory_min must be > 0")
+                    memory_value = vm.get("memory")
+                    if isinstance(memory_value, int) and memory_min > memory_value:
+                        issues.errors.append(f"{vm_path}.memory_min must be <= memory")
 
             if vm_name and vmid is not None and ip_value is not None and is_core is not None:
                 normalized_vms.append(
@@ -2069,13 +1970,14 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
                         "gateway": gateway_ip,
                         "cpu": vm.get("cpu"),
                         "memory": vm.get("memory"),
+                        "memory_min": memory_min,
                         "main_disk_size": vm.get("main_disk_size"),
                         "efi_disk_profile": efi_disk_profile,
                         "main_disk_profile": main_disk_profile,
                         "cloudinit_disk_profile": cloudinit_disk_profile,
+                        "extra_disks": normalized_extra_disks,
                         "ansible_groups": normalized_ansible_groups,
                         "vm_tags": vm_tags,
-                        "services": normalized_vm_services,
                     }
                 )
 
@@ -2094,35 +1996,19 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
             "VM named 'bind9' is required because admin VPN DNS is fixed to bind9"
         )
 
-    internal_proxy_candidates = [
-        vm for vm in normalized_vms if "internal_ingress" in vm["ansible_groups"]
-    ]
-    dmz_proxy_candidates = [
-        vm for vm in normalized_vms if "dmz_reverse_proxy" in vm["ansible_groups"]
-    ]
-    proxy_targets: Dict[str, Dict[str, str]] = {}
-
-    if len(internal_proxy_candidates) != 1:
-        issues.errors.append(
-            "Exactly one VM with ansible group internal_ingress is required"
-        )
-    else:
-        proxy_targets["internal"] = {
-            "vm_name": internal_proxy_candidates[0]["name"],
-            "ip": internal_proxy_candidates[0]["ip"],
-        }
-
-    if len(dmz_proxy_candidates) != 1:
-        issues.errors.append(
-            "Exactly one VM with ansible group dmz_reverse_proxy is required"
-        )
-    else:
-        proxy_targets["dmz"] = {
-            "vm_name": dmz_proxy_candidates[0]["name"],
-            "ip": dmz_proxy_candidates[0]["ip"],
-        }
+    vm_by_name = {vm["name"]: vm for vm in normalized_vms}
+    known_vm_names = set(vm_by_name.keys())
+    known_vm_group_names = {
+        group_name
+        for vm in normalized_vms
+        for group_name in vm["ansible_groups"]
+    }
 
     normalized_services: List[Dict[str, Any]] = []
+    traefik_routes: List[Dict[str, Any]] = []
+    all_services: List[Dict[str, Any]] = []
+    normalized_endpoint_edges: Dict[str, Dict[str, Any]] = {}
+    normalized_endpoint_backends: Dict[str, Dict[str, Any]] = {}
     dns_records: List[Dict[str, Any]] = []
     bind9_zones_set: Set[str] = set(dns_zones)
     seen_fqdn_targets: Dict[str, Dict[str, str]] = {}
@@ -2156,89 +2042,511 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
             }
         )
 
-    for vm in normalized_vms:
-        for service in vm["services"]:
-            for endpoint in service["endpoints"]:
-                flattened: Dict[str, Any] = {
-                    "service_name": service["name"],
-                    "enabled": service["enabled"],
-                    "service_type": service["type"],
-                    "endpoint_name": endpoint["name"],
-                    "vm_name": vm["name"],
-                    "vm_ip": vm["ip"],
-                }
-                if endpoint.get("target_port") is not None:
-                    flattened["target_port"] = endpoint["target_port"]
-                if endpoint.get("local_fqdn") is not None:
-                    flattened["local_fqdn"] = endpoint["local_fqdn"]
-                if endpoint.get("local_zone") is not None:
-                    flattened["local_zone"] = endpoint["local_zone"]
-                if endpoint.get("local_host") is not None:
-                    flattened["local_host"] = endpoint["local_host"]
-                merged_params: Dict[str, Any] = {}
-                if service.get("params"):
-                    merged_params = _deep_merge(merged_params, service["params"])
-                if endpoint.get("params"):
-                    merged_params = _deep_merge(merged_params, endpoint["params"])
-                if merged_params:
-                    flattened["params"] = merged_params
-
-                public_target_ip: str | None = None
-                public_target_vm: str | None = None
-                if endpoint.get("public_fqdn") is not None:
-                    service_type = service["type"]
-                    target = proxy_targets.get(service_type)
-                    if target is None:
-                        issues.errors.append(
-                            f"Cannot resolve proxy target for service type {service_type} on {vm['name']}.{service['name']}.{endpoint['name']}"
-                        )
-                    else:
-                        public_target_ip = target["ip"]
-                        public_target_vm = target["vm_name"]
-                        flattened["public_fqdn"] = endpoint["public_fqdn"]
-                        flattened["public_zone"] = endpoint["public_zone"]
-                        flattened["public_host"] = endpoint["public_host"]
-                        flattened["public_target_vm"] = public_target_vm
-                        flattened["public_target_ip"] = public_target_ip
-
-                normalized_services.append(flattened)
-
-                if not service["enabled"]:
+    def _normalize_settings(
+        sources: List[Tuple[str, Dict[str, Any] | None]]
+    ) -> Dict[str, Any]:
+        merged: Dict[str, Any] = {}
+        for source_path, source_obj in sources:
+            if source_obj is None:
+                continue
+            if not isinstance(source_obj, dict):
+                issues.errors.append(f"{source_path} must be an object")
+                continue
+            for settings_key in ["traefik", "kubernetes"]:
+                if settings_key not in source_obj:
                     continue
+                settings_value = source_obj.get(settings_key)
+                if not isinstance(settings_value, dict):
+                    issues.errors.append(f"{source_path}.{settings_key} must be an object")
+                    continue
+                existing = merged.get(settings_key, {})
+                merged[settings_key] = _deep_merge(
+                    existing if isinstance(existing, dict) else {},
+                    settings_value,
+                )
+        return merged
 
-                service_key = f"{vm['name']}.{service['name']}.{endpoint['name']}"
+    def _require_key(obj: Dict[str, Any], path: str, key: str) -> None:
+        if key not in obj or obj.get(key) is None:
+            issues.missing_fields.append(f"{path}.{key}")
+
+    endpoint_edges_raw = _get(config, ["endpoint_edges"], issues) or {}
+    if not isinstance(endpoint_edges_raw, dict):
+        issues.errors.append("endpoint_edges must be an object")
+        endpoint_edges_raw = {}
+    for edge_name_raw, edge_obj in endpoint_edges_raw.items():
+        if not isinstance(edge_name_raw, str) or not edge_name_raw.strip():
+            issues.errors.append("endpoint_edges keys must be non-empty strings")
+            continue
+        edge_name = edge_name_raw.strip()
+        edge_path = f"endpoint_edges.{edge_name}"
+        if not _is_kebab_name(edge_name):
+            issues.errors.append(
+                f"{edge_path} name must be kebab-case (lowercase letters, numbers, hyphens)"
+            )
+        if not isinstance(edge_obj, dict):
+            issues.errors.append(f"{edge_path} must be an object")
+            continue
+        _require_key(edge_obj, edge_path, "kind")
+        _require_key(edge_obj, edge_path, "access_zone")
+        edge_kind = _ensure_non_empty_string(
+            edge_obj.get("kind"),
+            f"{edge_path}.kind",
+            issues,
+        )
+        access_zone = _ensure_non_empty_string(
+            edge_obj.get("access_zone"),
+            f"{edge_path}.access_zone",
+            issues,
+        )
+        if access_zone and access_zone not in {"internal", "dmz"}:
+            issues.errors.append(f"{edge_path}.access_zone must be one of: internal, dmz")
+        if edge_kind and edge_kind != "vm_traefik":
+            issues.errors.append(f"{edge_path}.kind must be vm_traefik")
+            continue
+
+        normalized_edge: Dict[str, Any] = {
+            "name": edge_name,
+            "kind": edge_kind,
+            "access_zone": access_zone,
+        }
+        _require_key(edge_obj, edge_path, "vm")
+        edge_vm_name = _ensure_non_empty_string(
+            edge_obj.get("vm"),
+            f"{edge_path}.vm",
+            issues,
+        )
+        if edge_vm_name:
+            edge_vm = vm_by_name.get(edge_vm_name)
+            if edge_vm is None:
+                issues.errors.append(f"{edge_path}.vm references unknown VM {edge_vm_name}")
+            else:
+                normalized_edge["vm_name"] = edge_vm["name"]
+                normalized_edge["vm_ip"] = edge_vm["ip"]
+
+        if edge_kind and access_zone:
+            normalized_endpoint_edges[edge_name] = normalized_edge
+
+    endpoint_backends_raw = _get(config, ["endpoint_backends"], issues) or {}
+    if not isinstance(endpoint_backends_raw, dict):
+        issues.errors.append("endpoint_backends must be an object")
+        endpoint_backends_raw = {}
+    for backend_name_raw, backend_obj in endpoint_backends_raw.items():
+        if not isinstance(backend_name_raw, str) or not backend_name_raw.strip():
+            issues.errors.append("endpoint_backends keys must be non-empty strings")
+            continue
+        backend_name = backend_name_raw.strip()
+        backend_path = f"endpoint_backends.{backend_name}"
+        if not _is_kebab_name(backend_name):
+            issues.errors.append(
+                f"{backend_path} name must be kebab-case (lowercase letters, numbers, hyphens)"
+            )
+        if not isinstance(backend_obj, dict):
+            issues.errors.append(f"{backend_path} must be an object")
+            continue
+        _require_key(backend_obj, backend_path, "kind")
+        backend_kind = _ensure_non_empty_string(
+            backend_obj.get("kind"),
+            f"{backend_path}.kind",
+            issues,
+        )
+        if backend_kind and backend_kind not in {"vm", "vip", "traefik_internal_service"}:
+            issues.errors.append(
+                f"{backend_path}.kind must be one of: vm, vip, traefik_internal_service"
+            )
+            continue
+
+        default_port = _ensure_int(
+            backend_obj.get("default_port"),
+            f"{backend_path}.default_port",
+            issues,
+        )
+        if default_port is not None and not (1 <= default_port <= 65535):
+            issues.errors.append(f"{backend_path}.default_port must be in range 1..65535")
+            default_port = None
+
+        normalized_backend: Dict[str, Any] = {
+            "name": backend_name,
+            "kind": backend_kind,
+        }
+        if default_port is not None:
+            normalized_backend["default_port"] = default_port
+        backend_defaults = backend_obj.get("defaults")
+        if backend_defaults is not None:
+            if not isinstance(backend_defaults, dict):
+                issues.errors.append(f"{backend_path}.defaults must be an object")
+            else:
+                normalized_backend["defaults"] = backend_defaults
+
+        if backend_kind == "vm":
+            _require_key(backend_obj, backend_path, "vm")
+            backend_vm_name = _ensure_non_empty_string(
+                backend_obj.get("vm"),
+                f"{backend_path}.vm",
+                issues,
+            )
+            if backend_vm_name:
+                backend_vm = vm_by_name.get(backend_vm_name)
+                if backend_vm is None:
+                    issues.errors.append(f"{backend_path}.vm references unknown VM {backend_vm_name}")
+                else:
+                    normalized_backend["vm_name"] = backend_vm["name"]
+                    normalized_backend["vm_ip"] = backend_vm["ip"]
+            backend_local_fqdn_raw = _ensure_optional_non_empty_string(
+                backend_obj.get("local_fqdn"),
+                f"{backend_path}.local_fqdn",
+                issues,
+            )
+            if backend_local_fqdn_raw:
+                parsed_backend_local = _parse_fqdn(
+                    backend_local_fqdn_raw,
+                    f"{backend_path}.local_fqdn",
+                    issues,
+                )
+                if parsed_backend_local:
+                    local_fqdn, local_host, local_zone = parsed_backend_local
+                    normalized_backend["local_fqdn"] = local_fqdn
+                    normalized_backend["local_host"] = local_host
+                    normalized_backend["local_zone"] = local_zone
+        elif backend_kind == "vip":
+            for required_key in ["local_fqdn", "vlan", "vip_host_offset"]:
+                _require_key(backend_obj, backend_path, required_key)
+            backend_local_fqdn_raw = _ensure_non_empty_string(
+                backend_obj.get("local_fqdn"),
+                f"{backend_path}.local_fqdn",
+                issues,
+            )
+            if backend_local_fqdn_raw:
+                parsed_backend_local = _parse_fqdn(
+                    backend_local_fqdn_raw,
+                    f"{backend_path}.local_fqdn",
+                    issues,
+                )
+                if parsed_backend_local:
+                    local_fqdn, local_host, local_zone = parsed_backend_local
+                    normalized_backend["local_fqdn"] = local_fqdn
+                    normalized_backend["local_host"] = local_host
+                    normalized_backend["local_zone"] = local_zone
+            vlan_name = _ensure_non_empty_string(
+                backend_obj.get("vlan"),
+                f"{backend_path}.vlan",
+                issues,
+            )
+            vlan_tag = vlan_tags.get(vlan_name) if isinstance(vlan_name, str) else None
+            if vlan_name and vlan_name not in vlan_tags:
+                issues.errors.append(f"{backend_path}.vlan references unknown vlan {vlan_name}")
+            vip_host_offset = _ensure_int(
+                backend_obj.get("vip_host_offset"),
+                f"{backend_path}.vip_host_offset",
+                issues,
+            )
+            if vip_host_offset is not None and not (101 <= vip_host_offset <= 254):
+                issues.errors.append(f"{backend_path}.vip_host_offset must be in range 101..254")
+                vip_host_offset = None
+            if isinstance(vlan_name, str):
+                normalized_backend["vlan"] = vlan_name
+            if isinstance(vlan_tag, int):
+                normalized_backend["vlan_tag"] = vlan_tag
+            if vip_host_offset is not None:
+                normalized_backend["vip_host_offset"] = vip_host_offset
+            if isinstance(vlan_tag, int) and vip_host_offset is not None:
+                normalized_backend["vip"] = f"192.168.{vlan_tag}.{vip_host_offset}"
+        elif backend_kind == "traefik_internal_service":
+            _require_key(backend_obj, backend_path, "service")
+            service_ref = _ensure_non_empty_string(
+                backend_obj.get("service"),
+                f"{backend_path}.service",
+                issues,
+            )
+            if service_ref:
+                normalized_backend["service"] = service_ref
+
+        if backend_kind:
+            normalized_endpoint_backends[backend_name] = normalized_backend
+
+    endpoints_raw = _get(config, ["endpoints"], issues) or {}
+    if not isinstance(endpoints_raw, dict):
+        issues.errors.append("endpoints must be an object")
+        endpoints_raw = {}
+
+    for service_name_raw, service_obj in endpoints_raw.items():
+        if not isinstance(service_name_raw, str) or not service_name_raw.strip():
+            issues.errors.append("endpoints keys must be non-empty strings")
+            continue
+        service_name = service_name_raw.strip()
+        service_path = f"endpoints.{service_name}"
+        if not _is_kebab_name(service_name):
+            issues.errors.append(
+                f"{service_path} name must be kebab-case (lowercase letters, numbers, hyphens)"
+            )
+        if not isinstance(service_obj, dict):
+            issues.errors.append(f"{service_path} must be an object")
+            continue
+
+        _require_key(service_obj, service_path, "edge")
+        edge_ref = _ensure_non_empty_string(
+            service_obj.get("edge"),
+            f"{service_path}.edge",
+            issues,
+        )
+        edge = normalized_endpoint_edges.get(edge_ref or "")
+        if edge_ref and edge is None:
+            issues.errors.append(f"{service_path}.edge references unknown edge {edge_ref}")
+
+        backend_ref = _ensure_optional_non_empty_string(
+            service_obj.get("backend"),
+            f"{service_path}.backend",
+            issues,
+        )
+        backend = normalized_endpoint_backends.get(backend_ref or "") if backend_ref else None
+        if backend_ref and backend is None:
+            issues.errors.append(f"{service_path}.backend references unknown backend {backend_ref}")
+
+        service_defaults = service_obj.get("defaults", {})
+        if service_defaults is None:
+            service_defaults = {}
+        if not isinstance(service_defaults, dict):
+            issues.errors.append(f"{service_path}.defaults must be an object")
+            service_defaults = {}
+
+        routes_raw = service_obj.get("routes")
+        if not isinstance(routes_raw, dict) or not routes_raw:
+            issues.errors.append(f"{service_path}.routes must be a non-empty object")
+            continue
+
+        edge_kind = edge.get("kind") if isinstance(edge, dict) else None
+        if edge_kind == "vm_traefik" and backend is None:
+            issues.errors.append(f"{service_path}.backend is required for vm_traefik edges")
+
+        for route_name_raw, route_obj in routes_raw.items():
+            if not isinstance(route_name_raw, str) or not route_name_raw.strip():
+                issues.errors.append(f"{service_path}.routes keys must be non-empty strings")
+                continue
+            route_name = route_name_raw.strip()
+            route_path = f"{service_path}.routes.{route_name}"
+            if not _is_kebab_name(route_name):
+                issues.errors.append(
+                    f"{route_path} name must be kebab-case (lowercase letters, numbers, hyphens)"
+                )
+            if not isinstance(route_obj, dict):
+                issues.errors.append(f"{route_path} must be an object")
+                continue
+
+            _require_key(route_obj, route_path, "public_fqdn")
+            public_fqdn_raw = _ensure_non_empty_string(
+                route_obj.get("public_fqdn"),
+                f"{route_path}.public_fqdn",
+                issues,
+            )
+            public_fqdn: str | None = None
+            public_host: str | None = None
+            public_zone: str | None = None
+            if public_fqdn_raw:
+                parsed_public = _parse_fqdn(
+                    public_fqdn_raw,
+                    f"{route_path}.public_fqdn",
+                    issues,
+                )
+                if parsed_public:
+                    public_fqdn, public_host, public_zone = parsed_public
+
+            local_fqdn_raw = _ensure_optional_non_empty_string(
+                route_obj.get("local_fqdn"),
+                f"{route_path}.local_fqdn",
+                issues,
+            )
+            local_fqdn: str | None = None
+            local_host: str | None = None
+            local_zone: str | None = None
+            if local_fqdn_raw:
+                parsed_local = _parse_fqdn(
+                    local_fqdn_raw,
+                    f"{route_path}.local_fqdn",
+                    issues,
+                )
+                if parsed_local:
+                    local_fqdn, local_host, local_zone = parsed_local
+
+            target_port = _ensure_int(
+                route_obj.get("target_port"),
+                f"{route_path}.target_port",
+                issues,
+            )
+            if target_port is not None and not (1 <= target_port <= 65535):
+                issues.errors.append(f"{route_path}.target_port must be in range 1..65535")
+                target_port = None
+
+            backend_defaults = (
+                backend.get("defaults") if isinstance(backend, dict) else None
+            )
+            merged_settings = _normalize_settings(
+                [
+                    (f"endpoint_backends.{backend_ref}.defaults", backend_defaults),
+                    (f"{service_path}.defaults", service_defaults),
+                    (route_path, route_obj),
+                ]
+            )
+            traefik_cfg = merged_settings.get("traefik")
+            if (
+                isinstance(backend, dict)
+                and backend.get("kind") == "traefik_internal_service"
+                and isinstance(traefik_cfg, dict)
+                and "service" not in traefik_cfg
+                and isinstance(backend.get("service"), str)
+                and backend["service"].strip()
+            ):
+                traefik_cfg["service"] = backend["service"].strip()
+            elif (
+                isinstance(backend, dict)
+                and backend.get("kind") == "traefik_internal_service"
+                and "traefik" not in merged_settings
+                and isinstance(backend.get("service"), str)
+                and backend["service"].strip()
+            ):
+                merged_settings["traefik"] = {"service": backend["service"].strip()}
+
+            effective_target_port = target_port
+            if effective_target_port is None and isinstance(backend, dict):
+                backend_default_port = backend.get("default_port")
+                if isinstance(backend_default_port, int):
+                    effective_target_port = backend_default_port
+            if (
+                edge_kind == "vm_traefik"
+                and isinstance(backend, dict)
+                and backend.get("kind") in {"vm", "vip"}
+                and effective_target_port is None
+            ):
+                issues.errors.append(
+                    f"{route_path} must define target_port or use a backend with default_port"
+                )
+
+            kubernetes_cfg = merged_settings.get("kubernetes")
+            if kubernetes_cfg is not None:
+                issues.errors.append(
+                    f"{route_path}.kubernetes is not used by the endpoint catalog yet; keep Kubernetes ingress objects in GitOps charts"
+                )
+
+            if public_fqdn is None or public_host is None or public_zone is None:
+                continue
+            if edge is None:
+                continue
+
+            route_ref = f"{service_name}.{route_name}"
+            flattened: Dict[str, Any] = {
+                "service_name": service_name,
+                "enabled": True,
+                "service_type": edge.get("access_zone"),
+                "endpoint_name": route_name,
+                "route_ref": route_ref,
+                "edge_name": edge.get("name"),
+                "edge_kind": edge.get("kind"),
+                "access_zone": edge.get("access_zone"),
+                "public_fqdn": public_fqdn,
+                "public_host": public_host,
+                "public_zone": public_zone,
+            }
+            if backend_ref:
+                flattened["backend_name"] = backend_ref
+            if isinstance(backend, dict):
+                flattened["backend_kind"] = backend.get("kind")
+                if backend.get("kind") == "vm":
+                    if backend.get("vm_name"):
+                        flattened["vm_name"] = backend["vm_name"]
+                    if backend.get("vm_ip"):
+                        flattened["vm_ip"] = backend["vm_ip"]
+                elif backend.get("kind") == "vip":
+                    if backend.get("vip"):
+                        flattened["backend_vip"] = backend["vip"]
+                elif backend.get("kind") == "traefik_internal_service":
+                    if edge.get("vm_name"):
+                        flattened["vm_name"] = edge["vm_name"]
+                    if edge.get("vm_ip"):
+                        flattened["vm_ip"] = edge["vm_ip"]
+            if effective_target_port is not None:
+                flattened["target_port"] = effective_target_port
+            effective_local_fqdn = local_fqdn
+            effective_local_host = local_host
+            effective_local_zone = local_zone
+            if effective_local_fqdn is None and isinstance(backend, dict):
+                backend_local_fqdn = backend.get("local_fqdn")
+                backend_local_host = backend.get("local_host")
+                backend_local_zone = backend.get("local_zone")
                 if (
-                    endpoint.get("local_fqdn") is not None
-                    and endpoint.get("local_zone") is not None
-                    and endpoint.get("local_host") is not None
+                    isinstance(backend_local_fqdn, str)
+                    and isinstance(backend_local_host, str)
+                    and isinstance(backend_local_zone, str)
                 ):
+                    effective_local_fqdn = backend_local_fqdn
+                    effective_local_host = backend_local_host
+                    effective_local_zone = backend_local_zone
+            if (
+                effective_local_fqdn is not None
+                and effective_local_host is not None
+                and effective_local_zone is not None
+            ):
+                flattened["local_fqdn"] = effective_local_fqdn
+                flattened["local_host"] = effective_local_host
+                flattened["local_zone"] = effective_local_zone
+            if merged_settings:
+                flattened["params"] = merged_settings
+
+            public_target_ip: str | None = None
+            if edge.get("vm_name"):
+                flattened["public_target_vm"] = edge["vm_name"]
+            if edge.get("vm_ip"):
+                public_target_ip = edge["vm_ip"]
+                flattened["public_target_ip"] = public_target_ip
+
+            all_services.append(flattened)
+            traefik_routes.append(flattened)
+            normalized_services.append(flattened)
+
+            if (
+                effective_local_fqdn is not None
+                and effective_local_host is not None
+                and effective_local_zone is not None
+            ):
+                local_target_ip: str | None = None
+                if isinstance(backend, dict) and isinstance(backend.get("vm_ip"), str):
+                    local_target_ip = backend["vm_ip"]
+                elif isinstance(backend, dict) and isinstance(backend.get("vip"), str):
+                    local_target_ip = backend["vip"]
+                if local_target_ip:
                     _append_dns_record(
-                        endpoint["local_fqdn"],
-                        endpoint["local_zone"],
-                        endpoint["local_host"],
-                        vm["ip"],
-                        f"{service_key}.local",
+                        effective_local_fqdn,
+                        effective_local_zone,
+                        effective_local_host,
+                        local_target_ip,
+                        f"{route_ref}.local",
                     )
 
-                if (
-                    endpoint.get("public_fqdn") is not None
-                    and endpoint.get("public_zone") is not None
-                    and endpoint.get("public_host") is not None
-                    and public_target_ip is not None
-                ):
-                    _append_dns_record(
-                        endpoint["public_fqdn"],
-                        endpoint["public_zone"],
-                        endpoint["public_host"],
-                        public_target_ip,
-                        f"{service_key}.public",
-                    )
+            if public_target_ip is not None:
+                _append_dns_record(
+                    public_fqdn,
+                    public_zone,
+                    public_host,
+                    public_target_ip,
+                    f"{route_ref}.public",
+                )
 
+    all_services.sort(
+        key=lambda item: (
+            str(item.get("service_name", "")),
+            str(item.get("endpoint_name", "")),
+        )
+    )
     normalized_services.sort(
         key=lambda item: (
-            item["vm_name"],
-            item["service_name"],
-            item["endpoint_name"],
+            str(item.get("vm_name", "")),
+            str(item.get("service_name", "")),
+            str(item.get("endpoint_name", "")),
+        )
+    )
+    traefik_routes.sort(
+        key=lambda item: (
+            str(item.get("vm_name", "")),
+            str(item.get("service_name", "")),
+            str(item.get("endpoint_name", "")),
         )
     )
     dns_records.sort(key=lambda item: (item["zone"], item["name"], item["target_ip"]))
@@ -2427,14 +2735,15 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
     available_public_endpoint_refs: Dict[str, str] = {}
     available_public_endpoint_hosts: Dict[str, str] = {}
     available_public_endpoint_types: Dict[str, str] = {}
-    for service in normalized_services:
+    for service in all_services:
         if not service.get("enabled"):
             continue
         public_fqdn = service.get("public_fqdn")
         if not isinstance(public_fqdn, str) or not public_fqdn.strip():
             continue
         endpoint_ref = f"{service['service_name']}.{service['endpoint_name']}"
-        endpoint_source = f"{service['vm_name']}({public_fqdn})"
+        endpoint_source_name = service.get("vm_name") or service.get("edge_name") or "unknown"
+        endpoint_source = f"{endpoint_source_name}({public_fqdn})"
         existing_source = available_public_endpoint_refs.get(endpoint_ref)
         if existing_source is not None and existing_source != endpoint_source:
             issues.errors.append(
@@ -2451,7 +2760,7 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
         endpoint_ref = f"nexus.{proxy_name}"
         endpoint_candidates = [
             service
-            for service in normalized_services
+            for service in all_services
             if service["service_name"] == "nexus"
             and service["endpoint_name"] == proxy_name
             and service["enabled"]
@@ -2488,7 +2797,7 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
 
     pip_endpoint_candidates = [
         service
-        for service in normalized_services
+        for service in all_services
         if service["service_name"] == "nexus" and service["endpoint_name"] == "pip" and service["enabled"]
     ]
     if not pip_endpoint_candidates:
@@ -2614,7 +2923,7 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
     internal_ingress_allowed_source_cidrs_set: Set[str] = set()
     wireguard_source_cidr = admin_vpn_cfg.get("interface_subnet")
     wireguard_forward_enabled = bool(admin_vpn_cfg.get("forward_allow_any", True))
-    for service in normalized_services:
+    for service in all_services:
         allowed_sources: Set[str] = set()
         public_fqdn = service.get("public_fqdn")
         if service.get("enabled") and isinstance(public_fqdn, str) and public_fqdn.strip():
@@ -2665,7 +2974,7 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
     if kubespray_files_endpoint_name:
         kubespray_endpoint_candidates = [
             service
-            for service in normalized_services
+            for service in all_services
             if service["service_name"] == "nexus"
             and service["endpoint_name"] == kubespray_files_endpoint_name
             and service["enabled"]
@@ -2838,7 +3147,11 @@ def validate_and_normalize(config: Dict[str, Any], env_values: Dict[str, str]) -
             ],
         },
         "routeros": routeros,
+        "endpoint_edges": normalized_endpoint_edges,
+        "endpoint_backends": normalized_endpoint_backends,
         "services": normalized_services,
+        "traefik_routes": traefik_routes,
+        "all_services": all_services,
         "proxy_access_effective_vm_profile": proxy_access_effective_vm_profile,
         "proxy_access_endpoint_source_cidrs": proxy_access_endpoint_source_cidrs,
         "internal_ingress_allowed_source_cidrs": internal_ingress_allowed_source_cidrs,

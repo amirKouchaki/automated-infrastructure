@@ -6,7 +6,6 @@ terraform {
   }
 }
 
-
 resource "proxmox_vm_qemu" "linux_vm" {
   vmid        = var.vm_id
   name        = var.vm_name
@@ -21,7 +20,7 @@ resource "proxmox_vm_qemu" "linux_vm" {
     type    = "host"
   }
   memory           = var.memory
-  balloon          = var.memory / 2
+  balloon          = coalesce(var.memory_min, floor(var.memory / 2))
   boot             = "order=scsi0"
   clone            = var.clone_template_name
   full_clone       = true
@@ -48,24 +47,35 @@ resource "proxmox_vm_qemu" "linux_vm" {
     storage = var.efi_storage
   }
 
-  disks {
-    scsi {
-      scsi0 {
-        disk {
-          storage    = var.main_disk_storage
-          size       = var.main_disk_size
-          iothread   = true
-          emulatessd = var.main_disk_is_ssd
-          discard    = var.main_disk_is_ssd
-        }
-      }
-    }
-    ide {
-      ide1 {
-        cloudinit {
-          storage = var.cloudinit_storage
-        }
-      }
+  disk {
+    type    = "cloudinit"
+    slot    = "ide1"
+    storage = var.cloudinit_storage
+  }
+
+  disk {
+    type       = "disk"
+    slot       = "scsi0"
+    storage    = var.main_disk_storage
+    size       = format("%dG", var.main_disk_size)
+    format     = "raw"
+    iothread   = true
+    emulatessd = var.main_disk_is_ssd
+    discard    = var.main_disk_is_ssd
+  }
+
+  dynamic "disk" {
+    for_each = var.extra_disks
+    content {
+      type       = "disk"
+      slot       = disk.key
+      storage    = disk.value.storage
+      size       = format("%dG", disk.value.size)
+      format     = "raw"
+      serial     = disk.value.serial
+      iothread   = true
+      emulatessd = disk.value.is_ssd
+      discard    = disk.value.is_ssd
     }
   }
 

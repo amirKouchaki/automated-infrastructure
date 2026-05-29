@@ -1,0 +1,70 @@
+---
+- name: Persist OpenEBS Mayastor hugepages
+  ansible.builtin.copy:
+    dest: "{{ openebs_storage_node_sysctl_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      vm.nr_hugepages = {{ openebs_storage_node_hugepages_2mi_count }}
+  register: openebs_storage_node_hugepages_config
+  when: openebs_storage_node_enabled | bool
+  tags:
+    - openebs_hugepages
+
+- name: Read OpenEBS Mayastor runtime hugepages
+  ansible.builtin.command:
+    argv:
+      - sysctl
+      - -n
+      - vm.nr_hugepages
+  changed_when: false
+  register: openebs_storage_node_runtime_hugepages
+  when: openebs_storage_node_enabled | bool
+  tags:
+    - openebs_hugepages
+
+- name: Apply OpenEBS Mayastor hugepages
+  ansible.builtin.command:
+    argv:
+      - sysctl
+      - -w
+      - "vm.nr_hugepages={{ openebs_storage_node_hugepages_2mi_count }}"
+  changed_when: >-
+    (openebs_storage_node_runtime_hugepages.stdout | trim | int)
+    != (openebs_storage_node_hugepages_2mi_count | int)
+  register: openebs_storage_node_hugepages_runtime_apply
+  when:
+    - openebs_storage_node_enabled | bool
+    - >-
+      (openebs_storage_node_runtime_hugepages.stdout | trim | int)
+      != (openebs_storage_node_hugepages_2mi_count | int)
+  tags:
+    - openebs_hugepages
+
+- name: Collect service facts for optional kubelet restart
+  ansible.builtin.service_facts:
+  when:
+    - openebs_storage_node_enabled | bool
+    - openebs_storage_node_restart_kubelet_on_hugepages_change | bool
+    - >-
+      openebs_storage_node_hugepages_config is changed
+      or openebs_storage_node_hugepages_runtime_apply is changed
+  tags:
+    - openebs_hugepages
+
+- name: Optionally restart kubelet after hugepage configuration changes
+  ansible.builtin.service:
+    name: "{{ openebs_storage_node_kubelet_service_name }}"
+    state: restarted
+  when:
+    - openebs_storage_node_enabled | bool
+    - openebs_storage_node_restart_kubelet_on_hugepages_change | bool
+    - >-
+      openebs_storage_node_hugepages_config is changed
+      or openebs_storage_node_hugepages_runtime_apply is changed
+    - >-
+      openebs_storage_node_kubelet_service_name in (ansible_facts.services | default({}))
+      or (openebs_storage_node_kubelet_service_name ~ '.service') in (ansible_facts.services | default({}))
+  tags:
+    - openebs_hugepages

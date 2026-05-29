@@ -1,0 +1,176 @@
+endpoint_edges:
+  internal:
+    kind: vm_traefik
+    access_zone: internal
+    vm: "@{vm_group:internal_ingress.name}"
+
+  dmz:
+    kind: vm_traefik
+    access_zone: dmz
+    vm: "@{vm_group:dmz_reverse_proxy.name}"
+
+endpoint_backends:
+  nexus:
+    kind: vm
+    vm: "@{vm_group:nexus.name}"
+    default_port: 8081
+  gitlab:
+    kind: vm
+    vm: "@{vm_group:gitlab.name}"
+    default_port: 8080
+  jellyfin:
+    kind: vm
+    vm: "@{vm_group:jelly_fin.name}"
+    default_port: 8096
+  vm-traefik-api:
+    kind: traefik_internal_service
+    service: api@internal
+  k8s-ingress:
+    kind: vip
+    local_fqdn: k8s-ingress.homelab.arpa
+    vlan: k8s
+    vip_host_offset: ${K8S_INGRESS_VIP_HOST_OFFSET}
+    default_port: 80
+
+endpoints:
+  nexus:
+    edge: internal
+    backend: nexus
+    defaults:
+      traefik:
+        entry_points: [websecure]
+        tls: true
+        cert_resolver: letsencrypt
+    routes:
+      ui:
+        local_fqdn: registry.homelab.arpa
+        public_fqdn: registry.${PUBLIC_DOMAIN:-example.com}
+      apt:
+        local_fqdn: apt.homelab.arpa
+        public_fqdn: apt.${PUBLIC_DOMAIN:-example.com}
+        traefik:
+          service_url: http://registry.homelab.arpa:8081
+          add_prefix: /repository/apt-arvan-proxy
+      pip:
+        local_fqdn: pip.homelab.arpa
+        public_fqdn: pip.${PUBLIC_DOMAIN:-example.com}
+        traefik:
+          service_url: http://registry.homelab.arpa:8081
+          add_prefix: /repository/pip-proxy
+      kubespray-files:
+        local_fqdn: kubespray-files.homelab.arpa
+        public_fqdn: kubespray-files.${PUBLIC_DOMAIN:-example.com}
+        traefik:
+          add_prefix: /repository/kubespray-files
+      cilium:
+        local_fqdn: cilium-helm.homelab.arpa
+        public_fqdn: cilium.${HELM_PUBLIC_DOMAIN:-helm.example.com}
+        traefik:
+          add_prefix: /repository/helm-proxy-cilium
+      argocd:
+        local_fqdn: argocd-helm.homelab.arpa
+        public_fqdn: argocd.${HELM_PUBLIC_DOMAIN:-helm.example.com}
+        traefik:
+          add_prefix: /repository/helm-proxy-argocd
+      openebs:
+        local_fqdn: openebs-helm.homelab.arpa
+        public_fqdn: openebs.${HELM_PUBLIC_DOMAIN:-helm.example.com}
+        traefik:
+          add_prefix: /repository/helm-proxy-openebs
+      prometheus-community:
+        local_fqdn: prometheus-community-helm.homelab.arpa
+        public_fqdn: prometheus-community.${HELM_PUBLIC_DOMAIN:-helm.example.com}
+        traefik:
+          add_prefix: /repository/helm-proxy-prometheus-community
+      hashicorp:
+        local_fqdn: hashicorp-helm.homelab.arpa
+        public_fqdn: hashicorp.${HELM_PUBLIC_DOMAIN:-helm.example.com}
+        traefik:
+          add_prefix: /repository/helm-proxy-hashicorp
+      traefik:
+        local_fqdn: traefik-helm.homelab.arpa
+        public_fqdn: traefik.${HELM_PUBLIC_DOMAIN:-helm.example.com}
+        traefik:
+          add_prefix: /repository/helm-proxy-traefik
+      external-secrets:
+        local_fqdn: external-secrets-helm.homelab.arpa
+        public_fqdn: external-secrets.${HELM_PUBLIC_DOMAIN:-helm.example.com}
+        traefik:
+          add_prefix: /repository/helm-proxy-external-secrets
+      metallb:
+        local_fqdn: metallb-helm.homelab.arpa
+        public_fqdn: metallb.${HELM_PUBLIC_DOMAIN:-helm.example.com}
+        traefik:
+          add_prefix: /repository/helm-proxy-metallb
+      docker:
+        target_port: 5000
+        local_fqdn: docker.homelab.arpa
+        public_fqdn: docker.${PUBLIC_DOMAIN:-example.com}
+      quay:
+        target_port: 5001
+        local_fqdn: quay.homelab.arpa
+        public_fqdn: quay.${PUBLIC_DOMAIN:-example.com}
+      k8s:
+        target_port: 5002
+        local_fqdn: k8s.homelab.arpa
+        public_fqdn: k8s.${PUBLIC_DOMAIN:-example.com}
+      ghcr:
+        target_port: 5004
+        local_fqdn: ghcr.homelab.arpa
+        public_fqdn: ghcr.${PUBLIC_DOMAIN:-example.com}
+
+  gitlab:
+    edge: dmz
+    backend: gitlab
+    defaults:
+      traefik:
+        entry_points: [websecure]
+        tls: true
+        cert_resolver: letsencrypt
+    routes:
+      ui:
+        local_fqdn: gitlab.homelab.arpa
+        public_fqdn: gitlab.${PUBLIC_DOMAIN:-example.com}
+
+  traefik:
+    edge: internal
+    backend: vm-traefik-api
+    defaults:
+      traefik:
+        entry_points: [websecure]
+        tls: true
+        cert_resolver: letsencrypt
+    routes:
+      dashboard:
+        public_fqdn: traefik.${PUBLIC_DOMAIN:-example.com}
+
+  jellyfin:
+    edge: dmz
+    backend: jellyfin
+    defaults:
+      traefik:
+        entry_points: [websecure]
+        tls: true
+        cert_resolver: letsencrypt
+    routes:
+      server:
+        local_fqdn: movies.homelab.arpa
+        public_fqdn: movies.${PUBLIC_DOMAIN:-example.com}
+
+  k8s:
+    edge: internal
+    backend: k8s-ingress
+    defaults:
+      traefik:
+        entry_points: [websecure]
+        tls: true
+        cert_resolver: letsencrypt
+    routes:
+      traefik:
+        public_fqdn: traefik-k8s.${PUBLIC_DOMAIN:-example.com}
+      argocd:
+        public_fqdn: argocd.${PUBLIC_DOMAIN:-example.com}
+      grafana:
+        public_fqdn: grafana.${PUBLIC_DOMAIN:-example.com}
+      prometheus:
+        public_fqdn: prometheus.${PUBLIC_DOMAIN:-example.com}

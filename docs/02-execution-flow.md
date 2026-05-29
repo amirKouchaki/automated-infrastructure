@@ -76,7 +76,7 @@ Ansible targets:
 - Generated inventory is the authoritative Ansible inventory input.
 - Generated inventory host vars are SSH-only (`ansible_host`, `ansible_user`).
 - Non-SSH infrastructure metadata (VMID/VLAN/core flags) is emitted to `generated/metadata.json`.
-- Per-VM service endpoint entries from `config/vms.yaml` are flattened into `generated/ansible/group_vars_all.yml` (`services`) and DNS materialized as `dns_records`/`bind9_zones`.
+- Endpoint catalog routes from `config/endpoints.yaml` are flattened into `generated/ansible/group_vars_all.yml` (`services`, `traefik_routes`, `all_services`) and DNS materialized as `dns_records`/`bind9_zones`.
 - Nexus compose port mapping is role-owned and managed by Nexus role defaults/variables.
 - GitLab web/SSH port mapping is role-owned and GitLab external domain derives from `gitlab.ui`.
 - VM phase routing is automatic: `is_core: true` goes to `core-vms`, `is_core: false` goes to `segmented-vms`.

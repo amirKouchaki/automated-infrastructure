@@ -39,6 +39,18 @@ variable "memory" {
   default     = 2048
 }
 
+variable "memory_min" {
+  type        = number
+  description = "Megabytes of memory Proxmox may balloon down to. Defaults to half of memory."
+  nullable    = true
+  default     = null
+
+  validation {
+    condition     = var.memory_min == null || (var.memory_min > 0 && var.memory_min <= var.memory)
+    error_message = "memory_min must be greater than 0 and less than or equal to memory."
+  }
+}
+
 variable "clone_template_name" {
   type        = string
   description = "Name of the template used to create init compatible VMs from"
@@ -106,6 +118,34 @@ variable "main_disk_is_ssd" {
   description = "Whether or not you are using ssd for your storage pools"
   nullable    = false
   default     = false
+}
+
+variable "extra_disks" {
+  type = map(object({
+    name    = string
+    storage = string
+    size    = number
+    is_ssd  = bool
+    serial  = string
+  }))
+  description = "Additional raw SCSI disks attached after the main disk. These disks are not formatted or mounted by cloud-init."
+  default     = {}
+
+  validation {
+    condition = alltrue([
+      for slot in keys(var.extra_disks) :
+      can(regex("^scsi([1-9]|[12][0-9]|30)$", slot))
+    ])
+    error_message = "extra_disks keys must be SCSI slots scsi1 through scsi30."
+  }
+
+  validation {
+    condition = alltrue([
+      for disk in values(var.extra_disks) :
+      disk.size > 0 && disk.name != "" && disk.storage != "" && length(disk.serial) <= 20 && can(regex("^[A-Za-z0-9_-]+$", disk.serial))
+    ])
+    error_message = "Each extra disk must have a non-empty name/storage, positive size, and serial of at most 20 characters containing only letters, numbers, hyphen, and underscore."
+  }
 }
 
 variable "cloudinit_storage" {

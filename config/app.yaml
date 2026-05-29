@@ -17,6 +17,7 @@ runtime:
     - WIREGUARD_ADMIN_CLIENT_PRIVATE_KEY
     - WIREGUARD_ADMIN_CLIENT_PUBLIC_KEY
     - NEXUS_ADMIN_PASSWORD
+    - K8S_INGRESS_VIP_HOST_OFFSET
 
 nexus:
   apt_proxy:
@@ -40,7 +41,7 @@ nexus:
     - name: k8s
       http_port: 5002
       index_type: REGISTRY
-      remote_url: https://k8s.mecan.ir
+      remote_url: https://mirror-k8s.runflare.com
     - name: ghcr
       http_port: 5004
       index_type: REGISTRY

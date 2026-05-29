@@ -6,7 +6,7 @@ Define proxy route access declaratively by VM/group/VLAN, then compile that poli
 
 - Traefik per-route `ipAllowList` middleware
 
-`config/vms.yaml` remains topology/source-of-truth for services/endpoints.  
+`config/endpoints.yaml` is the source of truth for routable endpoints and gateway access zones.  
 `config/proxy-access.yml` is authorization/source-of-truth for access.
 
 ## Config File
@@ -44,7 +44,7 @@ Binding scope:
 ## Endpoint Refs
 
 - Format: `<service>.<endpoint>`
-- Derived from enabled public endpoints in `config/vms.yaml`.
+- Derived from public routes in `config/endpoints.yaml`.
 - Example refs:
   - `nexus.ui`
   - `nexus.apt`
@@ -130,7 +130,7 @@ Outcome:
 `scripts/render-config.py` emits:
 
 - `generated/ansible/group_vars_all.yml`
-  - `services[].allowed_source_cidrs` (present only when route filtering is required)
+  - `services[].allowed_source_cidrs` and `all_services[].allowed_source_cidrs` (present only when route filtering is required)
   - `proxy_access_effective_vm_profile`
   - `proxy_access_endpoint_source_cidrs`
 
@@ -161,11 +161,11 @@ Two controls both apply:
 ## Troubleshooting
 
 1. Route resolves, but request gets `403`.
-- Check generated `services[].allowed_source_cidrs` for that endpoint.
+- Check generated `services[].allowed_source_cidrs` or `all_services[].allowed_source_cidrs` for that endpoint.
 - Verify your source IP/CIDR is present.
 
 2. Validation error: unknown endpoint ref.
-- Ensure the endpoint exists and is enabled with `public_fqdn` in `config/vms.yaml`.
+- Ensure the endpoint exists with `public_fqdn` under `config/endpoints.yaml`.
 
 3. Unexpected profile choice.
 - Check binding precedence (`vms > groups > vlans`) and binding order (last wins at same precedence) for internal routes.

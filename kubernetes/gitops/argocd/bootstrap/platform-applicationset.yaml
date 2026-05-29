@@ -15,14 +15,14 @@ spec:
             namespace: traefik
             repoURL: https://gitlab.mumla.ir/platform-gitops/traefik.git
             wave: "20"
-          # - name: openebs
-          #   namespace: openebs
-          #   repoURL: https://gitlab.mumla.ir/platform-gitops/openebs.git
-          #   wave: "20"
-          # - name: prometheus
-          #   namespace: monitoring
-          #   repoURL: https://gitlab.mumla.ir/platform-gitops/prometheus.git
-          #   wave: "30"
+          - name: openebs
+            namespace: openebs
+            repoURL: https://gitlab.mumla.ir/platform-gitops/openebs.git
+            wave: "20"
+          - name: prometheus
+            namespace: monitoring
+            repoURL: https://gitlab.mumla.ir/platform-gitops/prometheus.git
+            wave: "30"
   strategy:
     type: RollingSync
     deletionOrder: Reverse

@@ -191,6 +191,9 @@ def build_group_vars(normalized: Dict[str, Any]) -> Dict[str, Any]:
     output = {
         "data_dir_suffix": defaults["data_dir_suffix"],
         "services": normalized["services"],
+        "traefik_routes": normalized["traefik_routes"],
+        "traefik_route_catalog": normalized["traefik_routes"],
+        "all_services": normalized["all_services"],
         "gitlab": normalized["gitlab"],
         "dns_records": normalized["dns_records"],
         "bind9_zones": normalized["bind9_zones"],

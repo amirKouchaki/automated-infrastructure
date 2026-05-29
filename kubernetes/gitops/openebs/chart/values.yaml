@@ -1,6 +1,11 @@
 openebs:
   localpv-provisioner:
+    rbac:
+      create: false
+    serviceAccount:
+      create: false
     localpv:
+      enabled: false
       image:
         registry: docker.mumla.ir
     helperPod:
@@ -30,6 +35,9 @@ openebs:
         enabled: true
 
   mayastor:
+    nodeSelector:
+      kubernetes.io/arch: amd64
+
     image:
       registry: docker.mumla.ir
       repo: openebs
@@ -40,19 +48,55 @@ openebs:
         repo: sig-storage
 
     etcd:
-      image:
-        registry: docker.mumla.ir
-        repository: bitnami/etcd
+      replicaCount: 1
+      podAntiAffinityPreset: soft
       volumePermissions:
         image:
           registry: docker.mumla.ir
-          repository: bitnami/os-shell
+          repository: openebs/alpine-bash
+      nodeSelector:
+        openebs.io/engine: mayastor
+        kubernetes.io/arch: amd64
+      tolerations:
+        - key: storage
+          operator: Equal
+          value: "true"
+          effect: NoSchedule
+      image:
+        registry: docker.mumla.ir
+        repository: bitnamilegacy/etcd
+      preUpgradeJob:
+        enabled: false
+        nodeSelector:
+          openebs.io/engine: mayastor
+          kubernetes.io/arch: amd64
+        tolerations:
+          - key: storage
+            operator: Equal
+            value: "true"
+            effect: NoSchedule
 
     eventing:
       enabled: false
 
     localpv-provisioner:
       enabled: true
+      localpv:
+        image:
+          registry: docker.mumla.ir
+        nodeSelector:
+          openebs.io/engine: mayastor
+          kubernetes.io/arch: amd64
+        tolerations:
+          - key: storage
+            operator: Equal
+            value: "true"
+            effect: NoSchedule
+      helperPod:
+        image:
+          registry: docker.mumla.ir
+      analytics:
+        enabled: false
       hostpathClass:
         enabled: false
 
@@ -66,14 +110,28 @@ openebs:
         repl: 1
 
     io_engine:
+      cpuCount: "1"
       nodeSelector:
         openebs.io/engine: mayastor
         kubernetes.io/arch: amd64
+      resources:
+        limits:
+          cpu: "1"
+          memory: 512Mi
+          hugepages2Mi: 2Gi
+        requests:
+          cpu: "1"
+          memory: 512Mi
+          hugepages2Mi: 2Gi
       tolerations:
         - key: storage
           operator: Equal
-          value: mayastor
+          value: "true"
           effect: NoSchedule
+
+    obs:
+      callhome:
+        enabled: false
 
   loki:
     enabled: false

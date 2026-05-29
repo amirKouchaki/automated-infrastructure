@@ -13,7 +13,6 @@ vms:
         cloudinit: vm-drives
       ansible_groups: [bind9, dns, core]
       description: Internal DNS server
-      services: []
     - name: registry
       is_core: true
       vmid_offset: 1
@@ -27,174 +26,13 @@ vms:
         cloudinit: vm-drives
       ansible_groups: [registry, nexus, artifact_repo, core]
       description: Artifact repository host
-      services:
-        - name: nexus
-          enabled: true
-          type: internal
-          endpoints:
-            - name: ui
-              target_port: 8081
-              local_fqdn: registry.homelab.arpa
-              public_fqdn: registry.${PUBLIC_DOMAIN:-example.com}
-              params:
-                traefik:
-                  entry_points: [websecure]
-                  tls: true
-                  cert_resolver: letsencrypt
-            - name: apt
-              target_port: 8081
-              local_fqdn: apt.homelab.arpa
-              public_fqdn: apt.${PUBLIC_DOMAIN:-example.com}
-              params:
-                traefik:
-                  entry_points: [websecure]
-                  tls: true
-                  cert_resolver: letsencrypt
-                  service_url: http://registry.homelab.arpa:8081
-                  add_prefix: /repository/apt-arvan-proxy #TODO: LATER should change to apt-proxy
-            - name: pip
-              target_port: 8081
-              local_fqdn: pip.homelab.arpa
-              public_fqdn: pip.${PUBLIC_DOMAIN:-example.com}
-              params:
-                traefik:
-                  entry_points: [websecure]
-                  tls: true
-                  cert_resolver: letsencrypt
-                  service_url: http://registry.homelab.arpa:8081
-                  add_prefix: /repository/pip-proxy
-            - name: kubespray-files
-              target_port: 8081
-              local_fqdn: kubespray-files.homelab.arpa
-              public_fqdn: kubespray-files.${PUBLIC_DOMAIN:-example.com}
-              params:
-                traefik:
-                  entry_points: [websecure]
-                  tls: true
-                  cert_resolver: letsencrypt
-                  add_prefix: /repository/kubespray-files
-            - name: cilium
-              target_port: 8081
-              local_fqdn: cilium-helm.homelab.arpa
-              public_fqdn: cilium.${HELM_PUBLIC_DOMAIN:-helm.example.com}
-              params:
-                traefik:
-                  entry_points: [websecure]
-                  tls: true
-                  cert_resolver: letsencrypt
-                  add_prefix: /repository/helm-proxy-cilium
-            - name: argocd
-              target_port: 8081
-              local_fqdn: argocd-helm.homelab.arpa
-              public_fqdn: argocd.${HELM_PUBLIC_DOMAIN:-helm.example.com}
-              params:
-                traefik:
-                  entry_points: [websecure]
-                  tls: true
-                  cert_resolver: letsencrypt
-                  add_prefix: /repository/helm-proxy-argocd
-            - name: openebs
-              target_port: 8081
-              local_fqdn: openebs-helm.homelab.arpa
-              public_fqdn: openebs.${HELM_PUBLIC_DOMAIN:-helm.example.com}
-              params:
-                traefik:
-                  entry_points: [websecure]
-                  tls: true
-                  cert_resolver: letsencrypt
-                  add_prefix: /repository/helm-proxy-openebs
-            - name: prometheus-community
-              target_port: 8081
-              local_fqdn: prometheus-community-helm.homelab.arpa
-              public_fqdn: prometheus-community.${HELM_PUBLIC_DOMAIN:-helm.example.com}
-              params:
-                traefik:
-                  entry_points: [websecure]
-                  tls: true
-                  cert_resolver: letsencrypt
-                  add_prefix: /repository/helm-proxy-prometheus-community
-            - name: hashicorp
-              target_port: 8081
-              local_fqdn: hashicorp-helm.homelab.arpa
-              public_fqdn: hashicorp.${HELM_PUBLIC_DOMAIN:-helm.example.com}
-              params:
-                traefik:
-                  entry_points: [websecure]
-                  tls: true
-                  cert_resolver: letsencrypt
-                  add_prefix: /repository/helm-proxy-hashicorp
-            - name: traefik
-              target_port: 8081
-              local_fqdn: traefik-helm.homelab.arpa
-              public_fqdn: traefik.${HELM_PUBLIC_DOMAIN:-helm.example.com}
-              params:
-                traefik:
-                  entry_points: [websecure]
-                  tls: true
-                  cert_resolver: letsencrypt
-                  add_prefix: /repository/helm-proxy-traefik
-            - name: external-secrets
-              target_port: 8081
-              local_fqdn: external-secrets-helm.homelab.arpa
-              public_fqdn: external-secrets.${HELM_PUBLIC_DOMAIN:-helm.example.com}
-              params:
-                traefik:
-                  entry_points: [websecure]
-                  tls: true
-                  cert_resolver: letsencrypt
-                  add_prefix: /repository/helm-proxy-external-secrets
-            - name: metallb
-              target_port: 8081
-              local_fqdn: metallb-helm.homelab.arpa
-              public_fqdn: metallb.${HELM_PUBLIC_DOMAIN:-helm.example.com}
-              params:
-                traefik:
-                  entry_points: [websecure]
-                  tls: true
-                  cert_resolver: letsencrypt
-                  add_prefix: /repository/helm-proxy-metallb
-            - name: docker
-              target_port: 5000
-              local_fqdn: docker.homelab.arpa
-              public_fqdn: docker.${PUBLIC_DOMAIN:-example.com}
-              params:
-                traefik:
-                  entry_points: [websecure]
-                  tls: true
-                  cert_resolver: letsencrypt
-            - name: quay
-              target_port: 5001
-              local_fqdn: quay.homelab.arpa
-              public_fqdn: quay.${PUBLIC_DOMAIN:-example.com}
-              params:
-                traefik:
-                  entry_points: [websecure]
-                  tls: true
-                  cert_resolver: letsencrypt
-            - name: k8s
-              target_port: 5002
-              local_fqdn: k8s.homelab.arpa
-              public_fqdn: k8s.${PUBLIC_DOMAIN:-example.com}
-              params:
-                traefik:
-                  entry_points: [websecure]
-                  tls: true
-                  cert_resolver: letsencrypt
-            - name: ghcr
-              target_port: 5004
-              local_fqdn: ghcr.homelab.arpa
-              public_fqdn: ghcr.${PUBLIC_DOMAIN:-example.com}
-              params:
-                traefik:
-                  entry_points: [websecure]
-                  tls: true
-                  cert_resolver: letsencrypt
     - name: gitlab
       is_core: true
       vmid_offset: 2
       host_offset: 4
       cpu: 4
-      memory: 8192
+      memory: 10240
+      memory_min: 10240
       main_disk_size: 60
       disk_profiles:
         efi: vm-drives
@@ -202,20 +40,6 @@ vms:
         cloudinit: vm-drives
       ansible_groups: [gitlab, scm, ci, core]
       description: Local GitLab SCM and CI host
-      services:
-        - name: gitlab
-          enabled: true
-          type: dmz
-          endpoints:
-            - name: ui
-              target_port: 8080
-              local_fqdn: gitlab.homelab.arpa
-              public_fqdn: gitlab.${PUBLIC_DOMAIN:-example.com}
-              params:
-                traefik:
-                  entry_points: [websecure]
-                  tls: true
-                  cert_resolver: letsencrypt
   dmz:
     - name: dmz-rp-1
       is_core: true
@@ -230,7 +54,6 @@ vms:
         cloudinit: vm-drives
       ansible_groups: [dmz_reverse_proxy, reverse_proxy, core]
       description: Reverse proxy for DMZ domains
-      services: []
 
   internal-ingress:
     - name: internal-proxy-1
@@ -246,19 +69,6 @@ vms:
         cloudinit: vm-drives
       ansible_groups: [internal_ingress, reverse_proxy, core]
       description: Reverse proxy for internal domains
-      services:
-        - name: traefik
-          enabled: true
-          type: internal
-          endpoints:
-            - name: dashboard
-              public_fqdn: traefik.${PUBLIC_DOMAIN:-example.com}
-              params:
-                traefik:
-                  entry_points: [websecure]
-                  tls: true
-                  cert_resolver: letsencrypt
-                  service: api@internal
   k8s:
     - name: k8s-control-1
       is_core: false
@@ -273,7 +83,6 @@ vms:
         cloudinit: vm-drives
       ansible_groups: [k8s_cluster, k8s_control_plane]
       description: Kubernetes control plane node
-      services: []
     - name: k8s-worker-1
       is_core: false
       vmid_offset: 10
@@ -287,7 +96,6 @@ vms:
         cloudinit: vm-drives
       ansible_groups: [k8s_cluster, k8s_worker]
       description: Kubernetes worker node
-      services: []
     - name: k8s-worker-2
       is_core: false
       vmid_offset: 11
@@ -301,21 +109,26 @@ vms:
         cloudinit: vm-drives
       ansible_groups: [k8s_cluster, k8s_worker]
       description: Kubernetes worker node
-      services: []
     - name: k8s-storage-1
       is_core: false
       vmid_offset: 20
       host_offset: 22
-      cpu: 2
+      cpu: 4
       memory: 6144
+      memory_min: 6144
       main_disk_size: 100
       disk_profiles:
         efi: vm-drives
         main: vm-drives
         cloudinit: vm-drives
+      extra_disks:
+        scsi1:
+          name: openebs-mayastor
+          size: 100
+          profile: vm-drives
+          serial: mayastor-k8s-stor1
       ansible_groups: [k8s_cluster, k8s_worker, k8s_storage, longhorn_storage]
       description: Kubernetes storage worker node for Longhorn
-      services: []
 
   media:
     - name: homelab-essentials
@@ -331,17 +144,3 @@ vms:
         cloudinit: vm-drives
       ansible_groups: [media, jelly_fin]
       description: Jellyfin for movies
-      services:
-        - name: jellyfin
-          enabled: true
-          type: dmz
-          endpoints:
-            - name: server
-              target_port: 8096
-              local_fqdn: movies.homelab.arpa
-              public_fqdn: movies.${PUBLIC_DOMAIN:-example.com}
-              params:
-                traefik:
-                  entry_points: [websecure]
-                  tls: true
-                  cert_resolver: letsencrypt

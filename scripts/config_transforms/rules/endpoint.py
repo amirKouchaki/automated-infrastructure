@@ -72,54 +72,105 @@ class EndpointConfigTransformRule:
     name = "endpoint"
 
     def build_index(self, config: dict[str, Any], ctx: ConfigTransformContext) -> None:
-        rows = (
-            ctx.select(config)
-            .field("vms")
-            .map_values(key_as="vm_group")
-            .list_items()
-            .field("services")
-            .list_items()
-            .keep("name", as_="service_name")
-            .keep("type", as_="service_type")
-            .keep("enabled", as_="service_enabled")
-            .field("endpoints")
-            .list_items()
-            .keep("name", as_="endpoint_name")
-            .keep("public_fqdn")
-            .keep("local_fqdn")
-            .keep("target_port")
-            .keep("params.traefik", as_="traefik")
-            .as_array()
-        )
-
         ctx.indexes.setdefault(self.name, {})
-        for row in rows:
-            if row.data.get("service_enabled", True) is False:
+
+        endpoint_backends = config.get("endpoint_backends", {})
+        if not isinstance(endpoint_backends, dict):
+            endpoint_backends = {}
+
+        endpoint_edges = config.get("endpoint_edges", {})
+        if not isinstance(endpoint_edges, dict):
+            endpoint_edges = {}
+
+        endpoint_services = config.get("endpoints", {})
+        if not isinstance(endpoint_services, dict):
+            return
+
+        for service_name, service_obj in endpoint_services.items():
+            if not isinstance(service_name, str) or not service_name.strip():
+                continue
+            if not isinstance(service_obj, dict):
                 continue
 
-            service_name = row.data.get("service_name")
-            endpoint_name = row.data.get("endpoint_name")
-            public_fqdn = row.data.get("public_fqdn")
-
-            if not service_name or not endpoint_name:
-                continue
-            if not isinstance(public_fqdn, str) or not public_fqdn.strip():
-                continue
-
-            ctx.add_unique_index(
-                index_name=self.name,
-                key=f"{service_name}.{endpoint_name}",
-                value=EndpointReference(
-                    service_name=service_name,
-                    service_type=row.data.get("service_type"),
-                    endpoint_name=endpoint_name,
-                    public_fqdn=public_fqdn.strip(),
-                    local_fqdn=row.data.get("local_fqdn"),
-                    target_port=row.data.get("target_port"),
-                    traefik=row.data.get("traefik") or {},
-                ),
-                source_path=row.path,
+            edge_name = service_obj.get("edge")
+            edge_obj = (
+                endpoint_edges.get(edge_name)
+                if isinstance(edge_name, str)
+                else None
             )
+            edge_access_zone = (
+                edge_obj.get("access_zone")
+                if isinstance(edge_obj, dict)
+                else None
+            )
+
+            backend_name = service_obj.get("backend")
+            backend_obj = (
+                endpoint_backends.get(backend_name)
+                if isinstance(backend_name, str)
+                else {}
+            )
+            if not isinstance(backend_obj, dict):
+                backend_obj = {}
+
+            defaults = service_obj.get("defaults", {})
+            if not isinstance(defaults, dict):
+                defaults = {}
+
+            routes = service_obj.get("routes", {})
+            if not isinstance(routes, dict):
+                continue
+
+            for endpoint_name, route_obj in routes.items():
+                if not isinstance(endpoint_name, str) or not endpoint_name.strip():
+                    continue
+                if not isinstance(route_obj, dict):
+                    continue
+
+                public_fqdn = route_obj.get("public_fqdn")
+                if not isinstance(public_fqdn, str) or not public_fqdn.strip():
+                    continue
+
+                traefik = {}
+                backend_defaults = backend_obj.get("defaults", {})
+                if isinstance(backend_defaults, dict):
+                    traefik = _merge_traefik(traefik, backend_defaults)
+                traefik = _merge_traefik(traefik, defaults)
+                traefik = _merge_traefik(traefik, route_obj)
+
+                if (
+                    backend_obj.get("kind") == "traefik_internal_service"
+                    and "service" not in traefik
+                    and isinstance(backend_obj.get("service"), str)
+                    and backend_obj.get("service", "").strip()
+                ):
+                    traefik["service"] = backend_obj["service"].strip()
+
+                target_port = route_obj.get("target_port")
+                if target_port is None:
+                    target_port = backend_obj.get("default_port")
+                local_fqdn = route_obj.get("local_fqdn")
+                if local_fqdn is None:
+                    local_fqdn = backend_obj.get("local_fqdn")
+
+                ctx.add_unique_index(
+                    index_name=self.name,
+                    key=f"{service_name.strip()}.{endpoint_name.strip()}",
+                    value=EndpointReference(
+                        service_name=service_name.strip(),
+                        service_type=(
+                            edge_access_zone
+                            if isinstance(edge_access_zone, str)
+                            else None
+                        ),
+                        endpoint_name=endpoint_name.strip(),
+                        public_fqdn=public_fqdn.strip(),
+                        local_fqdn=local_fqdn,
+                        target_port=target_port if isinstance(target_port, int) else None,
+                        traefik=traefik,
+                    ),
+                    source_path=f"config.endpoints.{service_name}.routes.{endpoint_name}",
+                )
 
     def resolve(
         self,
@@ -148,3 +199,20 @@ class EndpointConfigTransformRule:
             )
             return None
         return value
+
+
+def _deep_merge(base: dict[str, Any], extra: dict[str, Any]) -> dict[str, Any]:
+    out = dict(base)
+    for key, value in extra.items():
+        if key in out and isinstance(out[key], dict) and isinstance(value, dict):
+            out[key] = _deep_merge(out[key], value)
+        else:
+            out[key] = value
+    return out
+
+
+def _merge_traefik(traefik: dict[str, Any], obj: dict[str, Any]) -> dict[str, Any]:
+    value = obj.get("traefik")
+    if not isinstance(value, dict):
+        return traefik
+    return _deep_merge(traefik, value)

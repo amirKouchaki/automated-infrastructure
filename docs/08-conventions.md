@@ -3,7 +3,7 @@
 ## Naming
 
 - VM names are globally unique.
-- Nexus-related public DNS names are host-based and derived from `config/vms.yaml` service entries (`public_fqdn`):
+- Nexus-related public DNS names are host-based and derived from `config/endpoints.yaml` route entries (`public_fqdn`):
   - example: `registry.example.com` (Nexus UI)
   - example: `apt.example.com` (APT proxy endpoint)
   - example: `docker.example.com` (Docker mirror endpoint)
@@ -57,28 +57,22 @@
 - VM metadata (`vmid`, `vlan_name`, `vlan_tag`, `is_core`, `ansible_groups`) belongs in `generated/metadata.json`, not inventory host vars.
 - Any `ansible_groups` value that exactly matches a host name is omitted from generated inventory groups to avoid Ansible group/host name collisions.
 
-## Services Contract
+## Endpoint Contract
 
-- Services are declared per VM under `config/vms.yaml` as `services[]`.
-- Each service defines `type` (`internal` or `dmz`) and `endpoints[]`.
-- Each endpoint always defines `name`.
-- Endpoint backend mode defines:
-  - `target_port`
-  - `local_fqdn`
-- Endpoint internal-service mode defines:
-  - `params.traefik.service` (for example `api@internal`)
-- `public_fqdn` controls public route exposure.
-- `params` remains optional and may include `params.traefik` for reverse proxy overrides.
-- Traefik generic tuning convention (service-level and/or endpoint-level):
-  - `params.traefik.entry_points` or `params.traefik.entrypoints`
-  - `params.traefik.tls`
-  - `params.traefik.cert_resolver`
-  - `params.traefik.service`
-  - `params.traefik.service_url`
-  - `params.traefik.add_prefix`
-- Traefik route render rule:
-  - route file is generated only when endpoint is enabled and has `public_fqdn`.
-- Rendered global vars include one flattened `services` list in `generated/ansible/group_vars_all.yml`.
+- Routable endpoints are declared in `config/endpoints.yaml`.
+- `endpoint_edges` define VM Traefik edges where client traffic enters.
+- `endpoint_backends` define VM backends, VIP backends, and Traefik internal services.
+- Stable endpoint refs are `endpoints.<service>.routes.<route>`, rendered as `<service>.<route>` such as `nexus.apt`.
+- Edge `access_zone` (`internal` or `dmz`) drives proxy-access classification.
+- Route-level `traefik` settings merge over endpoint defaults and support:
+  - `entry_points` or `entrypoints`
+  - `tls`
+  - `cert_resolver`
+  - `service`
+  - `service_url`
+  - `add_prefix`
+- Rendered global vars include `services` and `traefik_routes` for VM Traefik routes.
+- Rendered global vars include `all_services` for the full endpoint catalog.
 - Rendered global vars also include `dns_records` and `bind9_zones` for Bind9.
 - Rendered global vars include explicit client mirror contract values from `defaults.yaml`:
   - `client_apt_mirror_uri` from `defaults.client_apt_mirror_uri`

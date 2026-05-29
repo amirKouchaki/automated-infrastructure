@@ -16,7 +16,7 @@ kube-prometheus-stack:
       storageClassName: openebs-mayastor
       accessModes:
         - ReadWriteOnce
-      size: 2Gi
+      size: 6Gi
       finalizers:
         - kubernetes.io/pvc-protection
 
@@ -30,56 +30,6 @@ kube-prometheus-stack:
 
   alertmanager:
     enabled: true
-    config:
-      global:
-        resolve_timeout: 5m
-
-      inhibit_rules:
-        - source_matchers:
-            - 'severity="critical"'
-          target_matchers:
-            - 'severity=~"warning|info"'
-          equal:
-            - namespace
-            - alertname
-
-        - source_matchers:
-            - 'severity="warning"'
-          target_matchers:
-            - 'severity="info"'
-          equal:
-            - namespace
-            - alertname
-
-        - source_matchers:
-            - 'alertname="InfoInhibitor"'
-          target_matchers:
-            - 'severity="info"'
-          equal:
-            - namespace
-
-      route:
-        group_by:
-          - namespace
-        group_wait: 10s
-        group_interval: 50m
-        repeat_interval: 50m
-        receiver: rocketchat
-        routes:
-          - receiver: "null"
-            matchers:
-              - 'alertname="Watchdog"'
-
-      receivers:
-        - name: "null"
-        - name: rocketchat
-          webhook_configs:
-            - url: "https://chat.mumla.ir/hooks/68cc592443f59d89cfeae88b/WmeyF7K7rTa3KyiRcfnrR7vnJoY4YhWacExkJ6zX2984a8zE"
-              send_resolved: true
-
-      templates:
-        - /etc/alertmanager/config/*.tmpl
-
     alertmanagerSpec:
       image:
         registry: quay.mumla.ir
@@ -89,7 +39,7 @@ kube-prometheus-stack:
             storageClassName: openebs-mayastor
             resources:
               requests:
-                storage: 2Gi
+                storage: 6Gi
 
   prometheusOperator:
     image:
@@ -100,7 +50,7 @@ kube-prometheus-stack:
     admissionWebhooks:
       patch:
         image:
-          registry: k8s.mumla.ir
+          registry: docker.mumla.ir
 
   kube-state-metrics:
     image:

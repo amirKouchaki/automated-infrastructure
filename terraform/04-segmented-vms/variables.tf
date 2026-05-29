@@ -86,11 +86,18 @@ variable "vms" {
     gateway                = string
     cpu                    = number
     memory                 = number
+    memory_min             = optional(number)
     main_disk_size         = number
     efi_disk_profile       = string
     main_disk_profile      = string
     cloudinit_disk_profile = string
-    ansible_groups         = list(string)
-    vm_tags                = list(string)
+    extra_disks = optional(map(object({
+      name    = string
+      size    = number
+      profile = string
+      serial  = string
+    })), {})
+    ansible_groups = list(string)
+    vm_tags        = list(string)
   }))
 }

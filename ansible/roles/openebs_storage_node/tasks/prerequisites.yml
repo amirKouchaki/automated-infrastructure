@@ -1,0 +1,64 @@
+---
+- name: Install OpenEBS Mayastor host packages
+  ansible.builtin.package:
+    name: "{{ openebs_storage_node_packages }}"
+    state: present
+  when: openebs_storage_node_enabled | bool
+
+- name: Optionally refresh apt cache for OpenEBS Mayastor kernel module packages
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: "{{ openebs_storage_node_apt_cache_valid_time }}"
+    lock_timeout: "{{ openebs_storage_node_apt_lock_timeout }}"
+    update_cache_retries: 2
+    update_cache_retry_max_delay: 5
+  when:
+    - openebs_storage_node_enabled | bool
+    - openebs_storage_node_update_apt_cache | bool
+    - ansible_distribution == "Ubuntu"
+    - openebs_storage_node_ubuntu_kernel_module_packages | length > 0
+
+- name: Install OpenEBS Mayastor Ubuntu kernel module packages
+  ansible.builtin.apt:
+    name: "{{ openebs_storage_node_ubuntu_kernel_module_packages }}"
+    state: present
+    lock_timeout: "{{ openebs_storage_node_apt_lock_timeout }}"
+    fail_on_autoremove: true
+    force_apt_get: true
+  when:
+    - openebs_storage_node_enabled | bool
+    - ansible_distribution == "Ubuntu"
+    - openebs_storage_node_ubuntu_kernel_module_packages | length > 0
+
+- name: Persist OpenEBS Mayastor kernel modules
+  ansible.builtin.copy:
+    dest: "{{ openebs_storage_node_modules_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      {% for module_name in openebs_storage_node_kernel_modules %}
+      {{ module_name }}
+      {% endfor %}
+  when: openebs_storage_node_enabled | bool
+
+- name: Configure NVMe multipath module option
+  ansible.builtin.copy:
+    dest: "{{ openebs_storage_node_modprobe_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      options nvme_core multipath=Y
+  when:
+    - openebs_storage_node_enabled | bool
+    - openebs_storage_node_enable_nvme_multipath | bool
+
+- name: Load OpenEBS Mayastor kernel modules
+  ansible.builtin.command:
+    argv:
+      - modprobe
+      - "{{ item }}"
+  changed_when: false
+  loop: "{{ openebs_storage_node_kernel_modules }}"
+  when: openebs_storage_node_enabled | bool

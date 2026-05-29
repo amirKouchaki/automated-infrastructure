@@ -58,7 +58,7 @@
 
 - Repository resources are declarative and re-applying converges desired state.
 - Anonymous-mode enablement is declarative and re-applying converges desired state.
-- Repository names are Nexus resource identities in Terraform state. If a proxy or hosted repository name changes, update the matching Nexus endpoint in `config/vms.yaml` (`params.traefik.add_prefix`) in the same change; validation fails when Helm proxy repository names and endpoint prefixes drift.
+- Repository names are Nexus resource identities in Terraform state. If a proxy or hosted repository name changes, update the matching Nexus route in `config/endpoints.yaml` (`traefik.add_prefix`) in the same change; validation fails when Helm proxy repository names and endpoint prefixes drift.
 
 ## Anonymous Access Policy
 

@@ -1,0 +1,23 @@
+---
+openebs_storage_node_enabled: true
+openebs_storage_node_packages:
+  - nvme-cli
+  - xfsprogs
+openebs_storage_node_ubuntu_kernel_module_packages:
+  - "linux-modules-extra-{{ ansible_kernel }}"
+openebs_storage_node_update_apt_cache: false
+openebs_storage_node_apt_cache_valid_time: 3600
+openebs_storage_node_apt_lock_timeout: 120
+openebs_storage_node_kernel_modules:
+  - nvme-tcp
+openebs_storage_node_hugepages_2mi_count: 1024
+openebs_storage_node_sysctl_file: /etc/sysctl.d/90-openebs-mayastor.conf
+openebs_storage_node_modules_file: /etc/modules-load.d/openebs-mayastor.conf
+openebs_storage_node_modprobe_file: /etc/modprobe.d/openebs-mayastor.conf
+openebs_storage_node_enable_nvme_multipath: true
+openebs_storage_node_restart_kubelet_on_hugepages_change: true
+openebs_storage_node_kubelet_service_name: kubelet
+openebs_storage_node_required_ports:
+  - 10124
+  - 8420
+  - 4421

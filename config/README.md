@@ -5,12 +5,13 @@ Configuration is split by concern, Laravel-style.
 - `app.yaml`: global app/runtime settings, DNS zones, and required environment variable names
 - `kubespray-config.yml`: mapped endpoint overrides for Kubespray `group_vars` files
 - `proxy-access.yml`: declarative proxy access policies (who can reach which public endpoints)
+- `endpoints.yaml`: central routable endpoint catalog, edge definitions, and backend definitions
 - `defaults.yaml`: shared defaults for VM provisioning
 - `proxmox.yaml`: Proxmox connection settings
 - `networking.yaml`: bridge/VLAN/network model
 - `routeros.yaml`: RouterOS VM and RouterOS provider baseline settings
 - `vmid.yaml`: deterministic VMID rules
-- `vms.yaml`: VM inventory, per-VM attributes, and per-VM `services` (`is_core` decides phase 03 vs 04)
+- `vms.yaml`: VM inventory and per-VM attributes (`is_core` decides phase 03 vs 04)
 
 VM notes:
 
@@ -20,7 +21,8 @@ VM notes:
   - No disk profile names are hardcoded; any profile key under `defaults.disks` is valid.
   - `vm_drives` and `vm-drives` are both accepted and normalized to `vm-drives`.
   - `defaults.disks.<profile>.storage_pool` carries the actual Proxmox storage name (for example `vm-drives`).
-- Each VM can define `services: []` for DNS/role wiring.
+- `extra_disks` is optional per VM and is a map keyed by SCSI slot. Each value needs `name`, `size`, `profile`, and `serial`; disks are attached as raw SCSI devices and are not mounted by cloud-init. Terraform validates allowed slots.
+- Routable service endpoints must be declared in `endpoints.yaml`; VM-embedded `services` entries are rejected.
 
 Runtime secret and environment values are read from `.env` (gitignored).
 
@@ -36,6 +38,7 @@ Common environment-driven settings:
 - `DNS_ZONES` (comma-separated DNS zones, for example `example.com,helm.example.com,homelab.arpa`)
 - `BOOTSTRAP_DNS_SERVERS` (optional operator override for core VM cloud-init public DNS resolvers; fallback is defined only in `defaults.bootstrap_dns_servers`)
 - `NEXUS_APT_DISTRIBUTION` (APT distribution codename, for example `noble`)
+- `K8S_INGRESS_VIP_HOST_OFFSET` (last octet for the Kubernetes ingress VIP; valid range `101..254`)
 
 Client mirror policy:
 
@@ -58,7 +61,7 @@ Proxy access model:
 - `proxy-access.yml` `proxy_access.profiles.<profile>.allow_endpoints`:
   - `[]` means deny-all.
   - `["*"]` means full-access.
-  - explicit endpoint refs use `<service>.<endpoint>` from enabled public endpoints in `vms.yaml`.
+  - explicit endpoint refs use `<service>.<endpoint>` from public routes in `endpoints.yaml`.
 - `proxy-access.yml` `proxy_access.bindings[]` maps a profile to subjects for internal endpoints only:
   - `match.vms` (VM names)
   - `match.groups` (ansible groups)
@@ -128,9 +131,9 @@ Kubespray offline files model:
 
 - `app.yaml` `kubespray.offline.submodule_path`: repository-relative path to Kubespray checkout.
 - `app.yaml` `kubespray.offline.files_list_relative_path`: path inside Kubespray checkout to `files.list`.
-- `app.yaml` `kubespray.offline.files_endpoint_name`: Nexus endpoint name from `vms.yaml` used for file uploads/downloads.
+- `app.yaml` `kubespray.offline.files_endpoint_name`: Nexus endpoint name from `endpoints.yaml` used for file uploads/downloads.
 - `app.yaml` `kubespray.offline.target_arch`: target artifact architecture used when generating `files.list` (currently fixed to `amd64`).
-- In `vms.yaml`, that endpoint must be an enabled Nexus endpoint with:
+- In `endpoints.yaml`, that endpoint must be an enabled Nexus route with:
   - `public_fqdn`
   - `target_port`
   - `params.traefik.add_prefix` in form `/repository/<raw-repo-name>`
@@ -147,7 +150,7 @@ Config transform model:
   5. Recursively replace every `@{...}` token in every string in that merged object.
   6. Validate and normalize the final transformed config.
   7. Generators consume only the transformed/normalized config.
-- This means `@{...}` works in `app.yaml`, `kubespray-config.yml`, `proxy-access.yml`, `defaults.yaml`, `proxmox.yaml`, `networking.yaml`, `routeros.yaml`, `vmid.yaml`, and `vms.yaml`.
+- This means `@{...}` works in `app.yaml`, `kubespray-config.yml`, `proxy-access.yml`, `endpoints.yaml`, `defaults.yaml`, `proxmox.yaml`, `networking.yaml`, `routeros.yaml`, `vmid.yaml`, and `vms.yaml`.
 - This does not mean every file under `config/` is transformed. `config/kubespray_vars/**` is static source material copied by Kubespray prep and is not dynamically transformed.
 - Tokens can be whole string values or embedded inside larger strings.
 - Current endpoint properties:
@@ -160,6 +163,10 @@ Config transform model:
   - `@{endpoint:<service>.<endpoint>.traefik_add_prefix}` -> `params.traefik.add_prefix`
 - Current VM properties:
   - `@{vm:<name>.ip}` -> VM IPv4 address
+- Current VM group properties:
+  - `@{vm_group:<ansible_group>.name}` -> the only VM in the normalized Ansible group
+  - `@{vm_group:<ansible_group>.ip}` -> that VM's IPv4 address
+  - Group refs normalize hyphens and underscores the same way Ansible groups do.
 - Current VLAN properties:
   - `@{vlan:<name>.name}` -> VLAN name
   - `@{vlan:<name>.tag}` -> VLAN tag number
@@ -206,31 +213,17 @@ Networking policy note:
 
 - `networking.internet_enabled_vlans` is the authoritative VLAN allow-list for internet egress.
 
-Service model note:
+Endpoint catalog note:
 
-- Services are declared inside each VM entry in `vms.yaml`.
-- Required per-service fields:
-  - `name`
-  - `type`: `internal` or `dmz` (selects public DNS proxy target)
-  - `endpoints` (non-empty list)
-- Optional per-service fields:
-  - `enabled` (default `true`)
-  - `params` (optional map for service metadata consumed by DNS/proxy workflows)
-  - `params.traefik` (optional reverse proxy tuning map)
-- Required per-endpoint fields:
-  - `name`
-  - Backend mode:
-    - `target_port`
-    - `local_fqdn`
-  - Internal-service mode (Traefik-only):
-    - `params.traefik.service` (for example `api@internal`)
-- Optional per-endpoint fields:
-  - `public_fqdn` (optional; when set, it resolves to the proxy selected by service `type`)
-  - `params` (optional endpoint-specific overrides; merged over service-level `params`)
-- Public exposure rule:
-  - Traefik routes are rendered only for endpoints with `public_fqdn`.
-  - `local_fqdn` is backend-only and does not expose a route by itself.
-- Render flattens per-VM services into one generated list `services` in `generated/ansible/group_vars_all.yml`.
+- Routes are declared in `endpoints.yaml`.
+- `endpoint_edges` define VM Traefik edges where client traffic enters.
+- `endpoint_backends` define VM backends, VIP backends, or Traefik internal services.
+- `endpoints.<service>.routes.<route>` keeps stable refs like `nexus.apt` and `traefik.dashboard`.
+- Edge `access_zone` (`internal` or `dmz`) drives proxy-access type checks and public DNS target selection.
+- Public FQDNs resolve to the edge VM IP.
+- VM local FQDNs resolve to the backend VM IP; VIP local FQDNs resolve to the derived VIP.
+- Kubernetes ingress is modeled as a VIP backend behind a VM Traefik edge, not as a public endpoint gateway.
+- Render emits `services`, `traefik_routes`, and `all_services` for the route catalog.
 - Render injects `allowed_source_cidrs` only when an endpoint requires source filtering.
 - Render also generates `dns_records` and `bind9_zones` for Bind9.
 - Render generates policy debug/contract vars:

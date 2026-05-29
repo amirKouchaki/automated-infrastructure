@@ -1,9 +1,24 @@
 ---
+- name: Preconfigure Kubernetes nodes for OpenEBS Mayastor
+  hosts: k8s_cluster
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Apply OpenEBS Mayastor prerequisites
+      ansible.builtin.import_role:
+        name: openebs_storage_node
+        tasks_from: prerequisites
+
 - name: Preconfigure Kubernetes storage nodes
   hosts: k8s_storage
   become: true
-  gather_facts: false
+  gather_facts: true
   tasks:
+    - name: Apply OpenEBS Mayastor storage-node configuration
+      ansible.builtin.import_role:
+        name: openebs_storage_node
+        tasks_from: storage
+
     - name: Apply storage node labels and taints
       ansible.builtin.import_role:
         name: argocd_gitops_bootstrap

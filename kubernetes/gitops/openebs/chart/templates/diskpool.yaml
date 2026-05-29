@@ -1,0 +1,9 @@
+apiVersion: openebs.io/v1beta3
+kind: DiskPool
+metadata:
+  name: k8s-storage-1-pool
+  namespace: {{ .Release.Namespace }}
+spec:
+  node: k8s-storage-1
+  disks:
+    - aio:///dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_mayastor-k8s-stor1
